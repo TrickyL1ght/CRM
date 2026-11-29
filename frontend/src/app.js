@@ -220,4 +220,16 @@ document.querySelectorAll('dialog').forEach((dialog) => dialog.addEventListener(
 window.addEventListener('hashchange', render);
 window.addEventListener('beforeunload', (event) => { if (state.saving) event.preventDefault(); });
 $('#today').textContent = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-load();
+$('#logout').addEventListener('click', async () => {
+  try {
+    await api.logout();
+    sessionStorage.removeItem('token');
+    location.replace('/login');
+  } catch (error) {
+    $('#load-error').hidden = false;
+    $('#load-error').textContent = error.message;
+  }
+});
+
+if (sessionStorage.getItem('token')) load();
+else location.replace('/login');

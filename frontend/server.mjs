@@ -9,6 +9,8 @@ const port = Number(process.env.FRONTEND_PORT || 5173);
 const backend = new URL(process.env.API_TARGET || 'http://127.0.0.1:8080');
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/login', ['login.html', 'text/html; charset=utf-8']],
+  ['/src/login.js', ['src/login.js', 'text/javascript; charset=utf-8']],
   ['/src/app.js', ['src/app.js', 'text/javascript; charset=utf-8']],
   ['/src/api.js', ['src/api.js', 'text/javascript; charset=utf-8']],
   ['/src/domain.js', ['src/domain.js', 'text/javascript; charset=utf-8']],
@@ -18,7 +20,7 @@ const files = new Map([
 export function createServer(target = backend) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    if (/^\/api\/(supply(?:\/\d+)?|offal|sales)$/.test(url.pathname)) {
+    if (/^\/api\/(supply(?:\/\d+)?|offal|sales|auth\/(?:login|register|logout))$/.test(url.pathname)) {
       const upstream = new URL(url.pathname.slice(4) + url.search, target);
       const transport = upstream.protocol === 'https:' ? https : http;
       const proxy = transport.request(upstream, {
