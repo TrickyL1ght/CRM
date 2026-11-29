@@ -24,7 +24,6 @@ func (h *Handlers) InitRoutes() *gin.Engine {
 	config.AllowHeaders = append(config.AllowHeaders, "Authorization")
 	router.Use(cors.New(config))
 
-	router.POST("/auth/register", h.Register)
 	router.POST("/auth/login", h.Login)
 	router.Use(h.RequireUser)
 	router.POST("/auth/logout", h.Logout)

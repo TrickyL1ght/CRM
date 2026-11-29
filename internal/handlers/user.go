@@ -9,42 +9,16 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type userRequest struct {
+type loginRequest struct {
 	Login    string `json:"login" binding:"required"`
 	Password string `json:"password" binding:"required"`
 }
 
-func readUserRequest(c *gin.Context) (userRequest, bool) {
-	var request userRequest
+func (h *Handlers) Login(c *gin.Context) {
+	var request loginRequest
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 8192)
 	if err := c.ShouldBindJSON(&request); err != nil {
 		c.JSON(400, gin.H{"error": "укажите логин и пароль"})
-		return request, false
-	}
-	return request, true
-}
-
-func (h *Handlers) Register(c *gin.Context) {
-	request, ok := readUserRequest(c)
-	if !ok {
-		return
-	}
-	err := h.service.Register(request.Login, request.Password)
-	switch {
-	case err == nil:
-		c.Status(201)
-	case errors.Is(err, service.ErrInvalidRegistration):
-		c.JSON(400, gin.H{"error": err.Error()})
-	case errors.Is(err, service.ErrLoginTaken):
-		c.JSON(409, gin.H{"error": err.Error()})
-	default:
-		c.JSON(500, gin.H{"error": "не удалось создать пользователя"})
-	}
-}
-
-func (h *Handlers) Login(c *gin.Context) {
-	request, ok := readUserRequest(c)
-	if !ok {
 		return
 	}
 	token, err := h.service.Login(request.Login, request.Password)

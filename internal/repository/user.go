@@ -3,12 +3,10 @@ package repository
 import (
 	"CRM/internal/model"
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 	"time"
 )
 
 type UserRepository interface {
-	CreateUser(user model.User) (bool, error)
 	GetUserByLogin(login string) (model.User, error)
 	SaveSession(userId int, hash string, expiresAt time.Time) error
 	HasSession(hash string) (bool, error)
@@ -18,11 +16,6 @@ type UserRepository interface {
 type UserRepo struct{ db *gorm.DB }
 
 func NewUserRepo(db *gorm.DB) *UserRepo { return &UserRepo{db: db} }
-
-func (r *UserRepo) CreateUser(user model.User) (bool, error) {
-	result := r.db.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "login"}}, DoNothing: true}).Create(&user)
-	return result.RowsAffected == 1, result.Error
-}
 
 func (r *UserRepo) GetUserByLogin(login string) (model.User, error) {
 	var user model.User

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -18,15 +19,6 @@ type testUsers struct {
 	user      model.User
 	hash      string
 	expiresAt time.Time
-}
-
-func (r *testUsers) CreateUser(user model.User) (bool, error) {
-	if r.user.Login == user.Login {
-		return false, nil
-	}
-	user.Id = 1
-	r.user = user
-	return true, nil
 }
 
 func (r *testUsers) GetUserByLogin(login string) (model.User, error) {
@@ -57,7 +49,11 @@ type testOffals struct{}
 func (testOffals) GetOffalList() ([]model.Offal, error) { return []model.Offal{}, nil }
 
 func TestUserSession(t *testing.T) {
-	users := &testUsers{}
+	hash, err := bcrypt.GenerateFromPassword([]byte("long password"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users := &testUsers{user: model.User{Id: 1, Login: "employee", PasswordHash: string(hash)}}
 	services := service.NewService(repository.Repository{UserRepository: users, OffalRepository: testOffals{}})
 	router := NewHandler(services).InitRoutes()
 	call := func(method, path, body, token string, want int) string {
@@ -85,19 +81,15 @@ func TestUserSession(t *testing.T) {
 		return response.Token
 	}
 	for _, route := range router.Routes() {
-		if route.Path == "/auth/register" || route.Path == "/auth/login" {
+		if route.Path == "/auth/login" {
 			continue
 		}
 		call(route.Method, strings.ReplaceAll(route.Path, ":id", "1"), "", "", http.StatusUnauthorized)
 	}
-	call("POST", "/auth/register", `{"login":"employee","password":"short"}`, "", 400)
-	call("POST", "/auth/register", credentials, "", 201)
-	if users.user.PasswordHash == "" || users.user.PasswordHash == "long password" {
-		t.Fatal("password was not hashed")
-	}
-	call("POST", "/auth/register", credentials, "", 409)
+	call("POST", "/auth/login", `{"login":"unknown","password":"long password"}`, "", 401)
 	call("POST", "/auth/login", `{"login":"employee","password":"wrong"}`, "", 401)
 	first := login()
+	call("POST", "/auth/register", credentials, first, 404)
 	call("GET", "/offal", "", first, 200)
 	second := login()
 	call("GET", "/offal", "", first, 401)
