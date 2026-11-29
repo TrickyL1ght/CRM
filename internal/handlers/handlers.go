@@ -21,6 +21,8 @@ func (h *Handlers) InitRoutes() *gin.Engine {
 	router.Use(gin.Recovery(), gin.Logger())
 	router.Use(cors.Default())
 
+	router.GET("/dictionary", h.GetDictionary)
+
 	supplyApi := router.Group("/supply")
 	{
 		supplyApi.POST("", h.CreateSupply)
