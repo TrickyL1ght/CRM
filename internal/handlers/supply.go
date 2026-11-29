@@ -52,9 +52,14 @@ func (h Handlers) GetSupply(c *gin.Context) {
 		return
 	}
 
+	livestock_type, err := h.service.GetLivestockTypeById(supply.LivestockTypeId)
+	if err != nil {
+		c.JSON(500, err)
+	}
+
 	response := model.SupplyListResponse{
 		Id:            supply.Id,
-		LivestockType: supply.LivestockType,
+		LivestockType: livestock_type,
 		DateOfReceipt: supply.DateOfReceipt,
 		CommingFrom:   supply.CommingFrom,
 		Weight:        supply.Weight,
