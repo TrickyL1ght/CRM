@@ -61,8 +61,5 @@ func (r *SalesRepo) CreateOrder(sales []model.Sale) error {
 		return nil
 	})
 
-	if err != nil {
-		return err
-	}
-	return nil
+	return err
 }
