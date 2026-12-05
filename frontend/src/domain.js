@@ -37,10 +37,21 @@ export function supplyPayload(form, offals, existing) {
   }
   if (!Number.isFinite(timestamp) || timestamp <= 0) throw new Error('Укажите корректную дату поступления.');
   const selected = new Set(form.getAll('offals').map(Number));
+  const selectedOffals = offals.filter((offal) => selected.has(offal.id));
+  for (const offal of selectedOffals) {
+    if (existing || offal.multiple !== true) continue;
+    const quantity = Number(form.get(`offalQuantity:${offal.id}`));
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 2147483647) {
+      throw new Error(`Укажите целое количество для «${offal.name}» от 1 до 2 147 483 647.`);
+    }
+    if (quantity > 1) {
+      throw new Error(`Для «${offal.name}» указано ${number(quantity)} шт. API пока сохраняет только одну единицу на субпродукт.`);
+    }
+  }
   return {
     ...(existing ? { id: existing.id } : {}),
     livestockType: type, dateOfReceipt: timestamp, commingFrom: supplier, weight,
-    offals: offals.filter((offal) => selected.has(offal.id)),
+    offals: selectedOffals,
   };
 }
 

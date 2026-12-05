@@ -39,6 +39,19 @@ test('Поставка отправляется с числовым ID вида 
   assert.equal('id' in supplyPayload(form(), [], null), false);
 });
 
+test('Количество проверяется только у выбранных субпродуктов с multiple при создании поставки', () => {
+  const items = [{ id: 2, name: 'Печень', multiple: true }, { id: 3, name: 'Язык', multiple: true }];
+  const input = form();
+  input.set('offalQuantity:2', '1');
+  input.set('offalQuantity:3', '4');
+  assert.deepEqual(supplyPayload(input, items).offals, [items[0]]);
+  input.set('offalQuantity:2', '3');
+  assert.throws(() => supplyPayload(input, items), /API пока сохраняет только одну единицу/);
+  assert.deepEqual(supplyPayload(input, items, { id: 1 }).offals, [items[0]]);
+  input.set('offalQuantity:2', '0');
+  assert.throws(() => supplyPayload(input, items), /Укажите целое количество/);
+});
+
 test('Заказ содержит продажу по выбранной поставке и учитывает её остаток', () => {
   const input = new FormData();
   for (const [key, value] of Object.entries({ supplyId: '1', offalId: '2', weight: '20', date: '2026-11-04' })) input.set(key, value);

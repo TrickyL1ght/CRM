@@ -283,14 +283,32 @@ function openForm(id) {
   form.elements.weight.value = existing?.weight ?? '';
   // Keep selected legacy positions even if the current dictionary no longer lists them.
   const options = [...state.offals, ...(existing?.offals || []).filter((offal) => !state.offals.some((o) => o.id === offal.id))];
-  $('#offal-options').innerHTML = options.map((offal) => `<label><input type="checkbox" name="offals" value="${e(offal.id)}" ${existing?.offals?.some((o) => o.id === offal.id) ? 'checked' : ''}>${e(offal.name)}</label>`).join('');
+  $('#offal-options').innerHTML = options.map((offal) => `
+    <div class="offal-option">
+      <label><input type="checkbox" name="offals" value="${e(offal.id)}" ${existing?.offals?.some((o) => o.id === offal.id) ? 'checked' : ''}>${e(offal.name)}</label>
+      ${!existing && offal.multiple === true ? `<div class="offal-quantity" hidden>
+        <input type="number" name="offalQuantity:${e(offal.id)}" min="1" max="2147483647" step="1" value="1" required disabled
+          aria-label="Количество: ${e(offal.name)}"><span aria-hidden="true">шт.</span>
+      </div>` : ''}
+    </div>`).join('');
   $('#offal-hint').textContent = options.length ? 'Отметьте субпродукты, входящие в партию.' : 'В справочнике пока нет субпродуктов.';
   $('#supply-dialog').showModal();
 }
 
+$('#offal-options').addEventListener('change', (event) => {
+  const checkbox = event.target;
+  if (!checkbox.matches('[name="offals"]')) return;
+  const quantity = checkbox.closest('.offal-option').querySelector('.offal-quantity');
+  if (!quantity) return;
+  quantity.hidden = !checkbox.checked;
+  quantity.querySelector('input').disabled = !checkbox.checked;
+});
+
 function lockForm(busy) {
   state.saving = busy;
-  $('#supply-form').querySelectorAll('input, select, button').forEach((input) => { input.disabled = busy; });
+  $('#supply-form').querySelectorAll('input, select, button').forEach((input) => {
+    input.disabled = busy || Boolean(input.closest('.offal-quantity[hidden]'));
+  });
   $('#save-supply').textContent = busy ? 'Сохраняем…' : 'Сохранить поставку';
 }
 

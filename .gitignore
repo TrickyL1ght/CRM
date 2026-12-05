@@ -1,3 +1,4 @@
 .env
 MIGRATIONS.local.md
 *.exe
+AGENTS.md

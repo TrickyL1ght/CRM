@@ -32,3 +32,6 @@
 .sale-item .field { margin-bottom: 10px; }
 .sale-item .remove-sale-item { display: block; margin-left: auto; }
 .sale-add-item { margin-bottom: 12px; }
+.offal-option, .offal-quantity { display: flex; align-items: center; gap: 6px; }
+.offal-quantity { font-size: 11px; color: var(--muted); }
+.offal-quantity input { width: 76px; min-height: 32px; border: 1px solid var(--border); border-radius: 6px; padding: 4px 6px; color: #354056; }
