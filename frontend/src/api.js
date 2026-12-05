@@ -12,14 +12,19 @@ export async function request(path, options = {}) {
   }
   if (response.status === 401 && location.pathname !== '/login') {
     sessionStorage.removeItem('token');
+    sessionStorage.removeItem('is_admin');
     location.replace('/login');
   }
   const body = await response.text();
   let data;
-  try { data = body ? JSON.parse(body) : null; } catch { data = null; }
+  try { data = body ? JSON.parse(body) : null; } catch {
+    if (response.ok) throw new Error('Сервер вернул некорректный формат данных.');
+  }
   if (!response.ok) {
-    const detail = typeof data?.error === 'string' ? data.error : data?.message;
-    throw new Error(typeof detail === 'string' ? detail : `Сервер вернул ошибку ${response.status}. Попробуйте ещё раз.`);
+    const detail = typeof data === 'string' ? data : data?.message || data?.error;
+    const error = new Error(typeof detail === 'string' ? detail : `Сервер вернул ошибку ${response.status}. Попробуйте ещё раз.`);
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -27,9 +32,14 @@ export async function request(path, options = {}) {
 export const api = {
   logout: () => request('/auth/logout', { method: 'POST' }),
   supplies: () => request('/supply'),
-  offals: () => request('/offal'),
+  dictionary: () => request('/dictionary'),
+  updateOffal: (offal) => request(`/offal/${offal.id}`, { method: 'PUT', body: JSON.stringify(offal) }),
   sales: () => request('/sales'),
+  createOrder: (order) => request('/sales/create', { method: 'POST', body: JSON.stringify(order) }),
   create: (supply) => request('/supply', { method: 'POST', body: JSON.stringify(supply) }),
   update: (supply) => request(`/supply/${supply.id}`, { method: 'PUT', body: JSON.stringify(supply) }),
   remove: (id) => request(`/supply/${id}`, { method: 'DELETE' }),
+  users: () => request('/user'),
+  createUser: (credentials) => request('/user', { method: 'POST', body: JSON.stringify(credentials) }),
+  deleteUser: (id) => request(`/user/${id}`, { method: 'DELETE' }),
 };

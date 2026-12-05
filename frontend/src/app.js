@@ -1,16 +1,32 @@
 import { api } from './api.js';
-import { livestockName, escapeHTML as e, number, date, remaining, filterSupplies, supplyPayload } from './domain.js';
+import { livestockName, escapeHTML as e, number, date, remaining, filterSupplies, supplyPayload, orderPayload } from './domain.js';
 
 const $ = (selector) => document.querySelector(selector);
-const state = { supplies: [], sales: [], offals: [], errors: {}, loading: true, editing: null, deleting: null, saving: false };
+const state = { supplies: [], sales: [], offals: [], types: [], errors: {}, loading: true, editing: null, deleting: null, saving: false };
+const adminRole = sessionStorage.getItem('is_admin');
+const users = { items: [], loading: false, loaded: false, error: null };
 const pages = {
   supplies: ['Поставки', 'От поступления до остатка — все партии в одном месте.', 'Реестр поставок', 'Все зарегистрированные партии сырья'],
   sales: ['Продажи', 'Реализация сырья по зарегистрированным поставкам.', 'Реестр продаж', 'Продажи, зарегистрированные в системе'],
+  types: ['Виды сырья', 'Виды сырья, доступные в форме поставки.', 'Справочник видов сырья', ''],
   offals: ['Субпродукты', 'Справочник субпродуктов для комплектации поставок.', 'Справочник субпродуктов', 'Доступные позиции для новых партий'],
+  users: ['Пользователи', 'Управление доступом к CRM.', 'Учётные записи', 'Пользователи, которые могут войти в CRM'],
 };
 let toastTimer;
-const page = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'supplies';
-const filtered = () => filterSupplies(state.supplies, Object.fromEntries(new FormData($('#filters'))));
+const canViewDictionaries = () => users.error?.status !== 403
+  && (adminRole === 'true' || (adminRole === null && users.loaded && !users.error));
+const dictionaryPages = new Set(['types', 'offals']);
+
+function page() {
+  const requested = location.hash.slice(1);
+  if (dictionaryPages.has(requested) && !canViewDictionaries()) return 'supplies';
+  return Object.hasOwn(pages, requested) ? requested : 'supplies';
+}
+
+const filtered = () => filterSupplies(state.supplies, Object.fromEntries(new FormData($('#filters'))), state.types);
+const typeName = (id) => livestockName(id, state.types);
+const offalName = (id) => state.offals.find((offal) => offal.id === id)?.name || `#${id}`;
+const option = (id, name) => `<option value="${e(id)}">${e(name)}</option>`;
 
 function toast(message) {
   clearTimeout(toastTimer);
@@ -24,7 +40,7 @@ function empty(title, description, retry = false) {
 }
 
 function renderMetrics() {
-  const weight = state.supplies.reduce((sum, item) => sum + item.weight, 0);
+  const weight = state.supplies.reduce((sum, item) => sum + (item.weight ?? 0), 0);
   const sold = state.sales.reduce((sum, item) => sum + item.weight, 0);
   $('#metric-count').textContent = state.errors.supplies || state.loading ? '—' : number(state.supplies.length);
   $('#supply-count').textContent = state.errors.supplies || state.loading ? '—' : number(state.supplies.length);
@@ -35,42 +51,60 @@ function renderMetrics() {
 
 function render() {
   const current = page();
+  const isUsersPage = current === 'users';
+  const isDictionaryPage = dictionaryPages.has(current);
+  const loading = isUsersPage ? users.loading : state.loading;
+  const accessDenied = adminRole === 'false' || users.error?.status === 403;
   const config = pages[current];
   document.title = `${config[0]} — МясоПром CRM`;
   $('#page-title').textContent = config[0];
   $('#breadcrumb-current').textContent = config[0];
   $('#page-description').textContent = config[1];
+  $('#page-eyebrow').textContent = isUsersPage ? 'АДМИНИСТРИРОВАНИЕ' : 'УПРАВЛЕНИЕ СЫРЬЁМ';
   $('#table-description').textContent = config[3];
   $('#table-title').firstChild.textContent = `${config[2]} `;
   document.querySelectorAll('[data-page]').forEach((link) => {
+    if (dictionaryPages.has(link.dataset.page)) link.hidden = !canViewDictionaries();
     link.classList.toggle('active', link.dataset.page === current);
     if (link.dataset.page === current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
   $('#filters').hidden = current !== 'supplies';
   $('#add-supply').hidden = current !== 'supplies';
-  $('#add-supply').disabled = state.loading || state.saving;
-  $('#refresh').disabled = state.loading;
-  $('#table-container').setAttribute('aria-busy', String(state.loading));
+  $('#add-supply').disabled = state.loading || Boolean(state.errors.dictionary) || !state.types.length;
+  $('#add-sale').hidden = current !== 'sales';
+  $('#add-sale').disabled = state.loading || Boolean(state.errors.supplies || state.errors.sales)
+    || !state.supplies.some((item) => remaining(item, state.sales) > 0);
+  $('#users-link').hidden = accessDenied || (adminRole !== 'true' && !users.loaded);
+  $('#add-user').hidden = !isUsersPage || accessDenied;
+  $('#add-user').disabled = !users.loaded || users.loading || Boolean(users.error);
+  $('.metrics').hidden = isUsersPage;
+  $('.footer-note').hidden = isUsersPage || current === 'types';
+  $('#refresh').disabled = loading || (isUsersPage && adminRole === 'false');
+  $('#table-container').setAttribute('aria-busy', String(loading));
   renderMetrics();
-  const errors = Object.entries(state.errors).map(([key, message]) => `${pages[key]?.[0] || key}: ${message}`);
+  const errors = isUsersPage ? [users.error?.message].filter(Boolean)
+    : Object.entries(state.errors).map(([key, message]) => `${pages[key]?.[0] || 'Справочник'} — ${message}`);
   $('#load-error').hidden = !errors.length;
   $('#load-error').textContent = errors.join(' ');
-  if (state.loading) {
+  if (loading) {
     $('#table-container').innerHTML = empty('Загружаем данные', 'Получаем информацию с сервера…');
     $('#table-summary').textContent = 'Загружаем данные…';
     $('#result-count').textContent = '—';
     return;
   }
-  if (state.errors[current]) {
-    $('#table-container').innerHTML = empty('Не удалось загрузить данные', 'Проверьте доступность API и повторите попытку.', true);
+  if ((isUsersPage && (accessDenied || users.error)) || state.errors[current] || (isDictionaryPage && state.errors.dictionary)) {
+    $('#table-container').innerHTML = isUsersPage && accessDenied
+      ? empty('Доступ ограничен', 'Управление пользователями доступно администраторам.')
+      : empty('Не удалось загрузить данные', 'Проверьте доступность API и повторите попытку.', true);
     $('#result-count').textContent = '—';
     $('#table-summary').textContent = 'Данные недоступны';
     return;
   }
   if (current === 'supplies') renderSupplies();
   else if (current === 'sales') renderSales();
-  else renderOffals();
+  else if (isUsersPage) renderUsers();
+  else renderDictionary(current);
 }
 
 function renderSupplies() {
@@ -83,27 +117,112 @@ function renderSupplies() {
       : empty('Первая поставка — начало порядка', 'Нажмите «Новая поставка», чтобы зарегистрировать первую партию сырья.');
     return;
   }
-  $('#table-container').innerHTML = `<table><thead><tr><th>№ поставки</th><th>Поставщик</th><th>Вид сырья</th><th>Поступление</th><th class="numeric">Вес, кг</th><th class="numeric">Остаток, кг</th><th>Субпродукты</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>${items.map((item) => `<tr>
-    <td class="record-id">#${e(item.id)}</td><td class="supplier" title="${e(item.commingFrom)}">${e(item.commingFrom || 'Не указан')}</td>
-    <td><span class="badge ${['cattle', 'pig', 'sheep', 'poultry'].includes(item.livestockType) ? item.livestockType : ''}">${e(livestockName(item.livestockType))}</span></td>
-    <td>${e(date(item.dateOfReceipt))}</td><td class="numeric">${number(item.weight)}</td><td class="numeric">${state.errors.sales ? '—' : number(remaining(item, state.sales))}</td>
+  $('#table-container').innerHTML = `<table><thead><tr><th>№ поставки</th><th>Поставщик</th><th>Вид сырья</th><th>Поступление</th><th class="numeric">Вес, кг</th><th class="numeric">Остаток, кг</th><th>Субпродукты</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>${items.map((item) => `<tr class="record-row" data-record-id="${e(item.id)}">
+    <td><button class="record-link" data-action="view" data-id="${e(item.id)}" aria-label="Открыть поставку ${e(item.id)}">#${e(item.id)}</button></td><td class="supplier" title="${e(item.commingFrom)}">${e(item.commingFrom || 'Не указан')}</td>
+    <td><span class="badge">${e(typeName(item.livestockType))}</span></td>
+    <td>${e(date(item.dateOfReceipt))}</td><td class="numeric">${number(item.weight ?? 0)}</td><td class="numeric">${state.errors.sales ? '—' : number(remaining(item, state.sales))}</td>
     <td title="${e((item.offals || []).map((offal) => offal.name).join(', '))}">${item.offals?.length ? `${item.offals.length} поз.` : '—'}</td>
-    <td><div class="row-actions"><button class="icon-button" data-action="edit" data-id="${e(item.id)}" aria-label="Редактировать поставку ${e(item.id)}" title="Редактировать" ${state.errors.offals ? 'disabled' : ''}>✎</button><button class="icon-button" data-action="delete" data-id="${e(item.id)}" aria-label="Удалить поставку ${e(item.id)}" title="Удалить">×</button></div></td></tr>`).join('')}</tbody></table>`;
+    <td><div class="row-actions"><button class="icon-button" data-action="edit" data-id="${e(item.id)}" aria-label="Редактировать поставку ${e(item.id)}" title="Редактировать" ${state.errors.dictionary ? 'disabled' : ''}>✎</button><button class="icon-button" data-action="delete" data-id="${e(item.id)}" aria-label="Удалить поставку ${e(item.id)}" title="Удалить">×</button></div></td></tr>`).join('')}</tbody></table>`;
 }
 
 function renderSales() {
-  const items = [...state.sales].sort((a, b) => b.date - a.date || b.id - a.id);
+  const items = [...state.sales].sort((a, b) => b.date - a.date || b.sales_id - a.sales_id);
   $('#result-count').textContent = number(items.length);
   $('#table-summary').textContent = `Всего продаж: ${number(items.length)}`;
-  $('#table-container').innerHTML = !items.length ? empty('Продаж пока нет', 'Здесь появятся продажи, зарегистрированные через API.')
-    : `<table><thead><tr><th>№ продажи</th><th>Поставка</th><th>Дата продажи</th><th class="numeric">Вес, кг</th></tr></thead><tbody>${items.map((sale) => `<tr><td class="record-id">#${e(sale.id)}</td><td>#${e(sale.supplyId)}</td><td>${e(date(sale.date))}</td><td class="numeric">${number(sale.weight)}</td></tr>`).join('')}</tbody></table>`;
+  $('#table-container').innerHTML = !items.length
+    ? empty('Продаж пока нет', $('#add-sale').disabled ? 'Для продажи нужна поставка с доступным остатком.' : 'Нажмите «Новая продажа», чтобы зарегистрировать реализацию.')
+    : `<table><thead><tr><th>№ продажи</th><th>Поставка</th><th>Вид сырья</th><th>Субпродукт</th><th>Дата продажи</th><th class="numeric">Вес, кг</th></tr></thead><tbody>${items.map((sale) => `
+      <tr class="record-row" data-record-id="${e(sale.sales_id)}">
+        <td><button class="record-link" data-action="view" data-id="${e(sale.sales_id)}" aria-label="Открыть продажу ${e(sale.sales_id)}">#${e(sale.sales_id)}</button></td>
+        <td>#${e(sale.supplyId)}</td><td>${e(typeName(sale.livestockType))}</td><td>${e(sale.offalId ? offalName(sale.offalId) : '—')}</td><td>${e(date(sale.date))}</td><td class="numeric">${number(sale.weight)}</td>
+      </tr>`).join('')}</tbody></table>`;
 }
 
-function renderOffals() {
-  $('#result-count').textContent = number(state.offals.length);
-  $('#table-summary').textContent = `Позиций в справочнике: ${number(state.offals.length)}`;
-  $('#table-container').innerHTML = !state.offals.length ? empty('Справочник пока пуст', 'Добавьте позиции в справочник на стороне сервера.')
-    : `<table><thead><tr><th>Код</th><th>Наименование</th></tr></thead><tbody>${state.offals.map((offal) => `<tr><td class="record-id">#${e(offal.id)}</td><td class="supplier">${e(offal.name)}</td></tr>`).join('')}</tbody></table>`;
+function renderDictionary(current) {
+  const items = state[current];
+  $('#result-count').textContent = number(items.length);
+  $('#table-summary').textContent = `Позиций в справочнике: ${number(items.length)}`;
+  $('#table-container').innerHTML = !items.length ? empty('Справочник пока пуст', 'На сервере пока нет записей.')
+    : `<table><thead><tr><th>Код</th><th>Наименование</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>${items.map((item) => `
+      <tr><td class="record-id">#${e(item.id)}</td><td class="supplier">${e(item.name)}</td>
+        <td><div class="row-actions">
+          <button class="icon-button" data-action="edit-dictionary" data-id="${e(item.id)}" aria-label="Редактировать «${e(item.name)}»" title="Редактировать"><span aria-hidden="true">✎</span></button>
+          <button class="icon-button" data-action="delete-dictionary" data-id="${e(item.id)}" aria-label="Удалить «${e(item.name)}»" title="Удалить"><span aria-hidden="true">🗑︎</span></button>
+        </div></td>
+      </tr>`).join('')}</tbody></table>`;
+}
+
+function openRecord(id) {
+  const isSupply = page() === 'supplies';
+  const record = isSupply ? state.supplies.find((item) => item.id === id) : state.sales.find((item) => item.sales_id === id);
+  if (!record) return;
+  const type = record.livestockType ? `${typeName(record.livestockType)} (№ ${record.livestockType})` : '—';
+  let fields;
+  let related = '';
+  if (isSupply) {
+    const sales = record.sale ?? state.sales.filter((sale) => sale.supplyId === id);
+    const balance = !Array.isArray(record.sale) && state.errors.sales ? '—' : `${number(remaining(record, sales))} кг`;
+    fields = [
+      ['№ поставки', id], ['Поставщик', record.commingFrom || '—'], ['Вид сырья', type],
+      ['Дата поступления', date(record.dateOfReceipt)], ['Вес партии', `${number(record.weight ?? 0)} кг`], ['Остаток', balance],
+    ];
+    const offals = (record.offals ?? []).map((offal) => `<li>${e(offal.name)} (№ ${e(offal.id)})</li>`).join('');
+    const salesList = sales.map((sale) => `<li>№ ${e(sale.sales_id)} · ${e(date(sale.date))} · ${number(sale.weight)} кг · ${e(typeName(sale.livestockType))}${sale.offalId ? ` · ${e(offalName(sale.offalId))}` : ''}</li>`).join('');
+    related = `<section class="record-section"><h3>Субпродукты</h3>${offals ? `<ul>${offals}</ul>` : '<p>Нет субпродуктов</p>'}</section>
+      <section class="record-section"><h3>Продажи по поставке</h3>${salesList ? `<ul>${salesList}</ul>` : `<p>${balance === '—' ? 'Продажи недоступны' : 'Продаж пока нет'}</p>`}</section>`;
+  } else {
+    fields = [
+      ['№ продажи', id], ['№ поставки', record.supplyId], ['Вид сырья', type],
+      ['Субпродукт', record.offalId ? `${offalName(record.offalId)} (№ ${record.offalId})` : '—'],
+      ['Дата продажи', date(record.date)], ['Вес продажи', `${number(record.weight)} кг`],
+    ];
+  }
+  $('#record-title').textContent = `${isSupply ? 'Поставка' : 'Продажа'} № ${id}`;
+  $('#record-content').innerHTML = `<dl class="record-details">${fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${e(value)}</dd></div>`).join('')}</dl>${related}`;
+  $('#record-dialog').showModal();
+}
+
+function renderUsers() {
+  const items = [...users.items].sort((a, b) => a.Login.localeCompare(b.Login, 'ru') || a.Id - b.Id);
+  $('#result-count').textContent = number(items.length);
+  $('#table-summary').textContent = `Всего учётных записей — ${number(items.length)}`;
+  $('#table-container').innerHTML = !items.length
+    ? empty('Пользователей пока нет', 'Нажмите «Новый пользователь», чтобы создать учётную запись.')
+    : `<table><thead><tr><th>ID</th><th>Логин</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>${items.map((user) => `<tr>
+      <td class="record-id">#${e(user.Id)}</td><td class="supplier" title="${e(user.Login)}">${e(user.Login)}</td>
+      <td><div class="row-actions"><button class="icon-button" data-action="delete-user" data-id="${e(user.Id)}" aria-label="Удалить пользователя ${e(user.Login)}" title="Удалить">×</button></div></td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+async function loadUsers() {
+  if (users.loading || adminRole === 'false') return;
+  users.loading = true;
+  render();
+  try {
+    const items = (await api.users()) ?? [];
+    if (!Array.isArray(items) || items.some((user) => !Number.isSafeInteger(user?.Id) || typeof user.Login !== 'string')) {
+      throw new Error('Сервер вернул некорректный список пользователей.');
+    }
+    users.items = items;
+    users.error = null;
+  } catch (error) {
+    users.items = [];
+    users.error = error;
+  } finally {
+    users.loading = false;
+    users.loaded = true;
+    render();
+  }
+}
+
+const refreshPage = () => page() === 'users' ? loadUsers() : load();
+
+function showPage() {
+  if (page() === 'users' && adminRole !== 'false' && !users.loaded && !users.loading) {
+    loadUsers();
+  } else {
+    render();
+  }
 }
 
 async function load() {
@@ -112,16 +231,30 @@ async function load() {
   state.loading = true;
   state.errors = {};
   render();
-  const keys = ['supplies', 'sales', 'offals'];
+  const keys = ['supplies', 'sales', 'dictionary'];
   const results = await Promise.allSettled(keys.map((key) => api[key]()));
   results.forEach((result, index) => {
     const key = keys[index];
-    if (result.status === 'fulfilled' && (result.value === null || Array.isArray(result.value))) state[key] = result.value || [];
+    if (key === 'dictionary') {
+      const { LivestockType, Offals } = result.value ?? {};
+      if ([LivestockType, Offals].every((items) => items === null || Array.isArray(items))) {
+        state.types = LivestockType ?? [];
+        state.offals = Offals ?? [];
+      } else {
+        state.types = [];
+        state.offals = [];
+        state.errors.dictionary = result.reason?.message || 'Сервер вернул некорректный формат данных.';
+      }
+    } else if (result.status === 'fulfilled' && (result.value === null || Array.isArray(result.value))) state[key] = result.value || [];
     else {
       state[key] = [];
       state.errors[key] = result.reason?.message || 'Сервер вернул некорректный формат данных.';
     }
   });
+  const filter = $('#type-filter');
+  const selectedType = filter.value;
+  filter.innerHTML = option('', 'Все виды сырья') + state.types.map((type) => option(type.id, type.name)).join('');
+  filter.value = state.types.some((type) => String(type.id) === selectedType) ? selectedType : '';
   state.loading = false;
   render();
 }
@@ -140,21 +273,24 @@ function openForm(id) {
   $('#form-error').hidden = true;
   $('#form-title').textContent = existing ? `Поставка #${existing.id}` : 'Новая поставка';
   form.elements.commingFrom.value = existing?.commingFrom || '';
-  form.elements.livestockType.value = existing?.livestockType || '';
+  const type = form.elements.livestockType;
+  type.innerHTML = option('', 'Выберите вид сырья') + state.types.map((item) => option(item.id, item.name)).join('');
+  if (existing?.livestockType && !state.types.some((item) => item.id === existing.livestockType)) {
+    type.insertAdjacentHTML('beforeend', option(existing.livestockType, typeName(existing.livestockType)));
+  }
+  type.value = existing?.livestockType || '';
   form.elements.dateOfReceipt.value = localDate(existing?.dateOfReceipt ? existing.dateOfReceipt * 1000 : Date.now());
   form.elements.weight.value = existing?.weight ?? '';
   // Keep selected legacy positions even if the current dictionary no longer lists them.
   const options = [...state.offals, ...(existing?.offals || []).filter((offal) => !state.offals.some((o) => o.id === offal.id))];
   $('#offal-options').innerHTML = options.map((offal) => `<label><input type="checkbox" name="offals" value="${e(offal.id)}" ${existing?.offals?.some((o) => o.id === offal.id) ? 'checked' : ''}>${e(offal.name)}</label>`).join('');
-  $('#offal-hint').textContent = state.errors.offals
-    ? 'Не удалось загрузить справочник субпродуктов. Закройте форму и нажмите «Обновить», чтобы повторить загрузку.'
-    : options.length ? 'Отметьте субпродукты, входящие в партию.' : 'В справочнике пока нет субпродуктов.';
+  $('#offal-hint').textContent = options.length ? 'Отметьте субпродукты, входящие в партию.' : 'В справочнике пока нет субпродуктов.';
   $('#supply-dialog').showModal();
 }
 
 function lockForm(busy) {
   state.saving = busy;
-  $('#supply-form').querySelectorAll('input, button').forEach((input) => { input.disabled = busy; });
+  $('#supply-form').querySelectorAll('input, select, button').forEach((input) => { input.disabled = busy; });
   $('#save-supply').textContent = busy ? 'Сохраняем…' : 'Сохранить поставку';
 }
 
@@ -182,10 +318,11 @@ $('#confirm-delete').addEventListener('click', async () => {
   $('#delete-error').hidden = true;
   $('#delete-dialog').querySelectorAll('button').forEach((button) => { button.disabled = true; });
   try {
-    await api.remove(state.deleting.id);
+    const { id, isUser } = state.deleting;
+    await (isUser ? api.deleteUser(id) : api.remove(id));
     $('#delete-dialog').close();
-    toast('Поставка удалена');
-    await load();
+    toast(isUser ? 'Пользователь удалён' : 'Поставка удалена');
+    await (isUser ? loadUsers() : load());
   } catch (error) {
     $('#delete-error').textContent = error.message;
     $('#delete-error').hidden = false;
@@ -195,35 +332,235 @@ $('#confirm-delete').addEventListener('click', async () => {
   }
 });
 
+function showDeleteDialog(title, description, unavailable = '') {
+  $('#delete-title').textContent = `${title}?`;
+  $('#confirm-delete').textContent = title;
+  $('#confirm-delete').disabled = Boolean(unavailable);
+  $('#delete-description').textContent = description;
+  $('#delete-error').textContent = unavailable;
+  $('#delete-error').hidden = !unavailable;
+  $('#delete-dialog').showModal();
+  $('#cancel-delete').focus();
+}
+
+const dictionaryForm = $('#dictionary-form');
+const dictionaryDialog = $('#dictionary-dialog');
+
+function openDictionaryForm(item, isOffal) {
+  dictionaryDialog.dataset.section = isOffal ? 'offals' : 'types';
+  $('#dictionary-title').textContent = isOffal ? 'Редактирование субпродукта' : 'Редактирование вида сырья';
+  dictionaryForm.elements.id.value = item.id;
+  dictionaryForm.elements.name.value = item.name ?? '';
+  dictionaryForm.elements.name.readOnly = !isOffal;
+  dictionaryForm.elements.name.maxLength = isOffal ? 55 : 50;
+  dictionaryForm.elements.multiple.checked = Boolean(item.multiple);
+  $('#dictionary-multiple').hidden = !isOffal;
+  $('#dictionary-warning').hidden = isOffal;
+  $('#dictionary-form-error').hidden = true;
+  $('#save-dictionary').disabled = !isOffal;
+  dictionaryDialog.showModal();
+}
+
+dictionaryForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (state.saving || dictionaryDialog.dataset.section !== 'offals' || !canViewDictionaries()) return;
+  const notice = $('#dictionary-form-error');
+  notice.hidden = true;
+  const { id, name, multiple } = dictionaryForm.elements;
+  const trimmedName = name.value.trim();
+  if (!trimmedName) {
+    notice.textContent = 'Укажите наименование.';
+    notice.hidden = false;
+    return;
+  }
+  const controls = dictionaryForm.querySelectorAll('input, button');
+  state.saving = true;
+  controls.forEach((control) => { control.disabled = true; });
+  try {
+    await api.updateOffal({ id: Number(id.value), name: trimmedName, multiple: multiple.checked });
+    dictionaryDialog.close();
+    toast('Субпродукт обновлён');
+    await load();
+  } catch (error) {
+    notice.textContent = error.message;
+    notice.hidden = false;
+  } finally {
+    state.saving = false;
+    controls.forEach((control) => { control.disabled = false; });
+  }
+});
+
 $('#table-container').addEventListener('click', (event) => {
   const button = event.target.closest('[data-action]');
-  if (!button || button.disabled) return;
-  if (button.dataset.action === 'retry') return load();
+  if (!button) {
+    const row = event.target.closest('[data-record-id]');
+    if (row) openRecord(Number(row.dataset.recordId));
+    return;
+  }
+  if (button.disabled) return;
+  if (button.dataset.action === 'retry') return refreshPage();
   const id = Number(button.dataset.id);
+  if (button.dataset.action === 'view') return openRecord(id);
   if (button.dataset.action === 'edit') return openForm(id);
-  state.deleting = state.supplies.find((item) => item.id === id);
-  if (!state.deleting) return;
-  $('#delete-description').textContent = `Поставка #${id} от «${state.deleting.commingFrom}» будет удалена. Это действие нельзя отменить.`;
-  $('#delete-error').hidden = true;
-  $('#delete-dialog').showModal();
+  if (dictionaryPages.has(page())) {
+    const isOffal = page() === 'offals';
+    const item = state[page()].find((record) => record.id === id);
+    if (!item) return;
+    if (button.dataset.action === 'edit-dictionary') return openDictionaryForm(item, isOffal);
+    state.deleting = null;
+    const title = isOffal ? 'Удалить субпродукт' : 'Удалить вид сырья';
+    return showDeleteDialog(title, `Вы уверены, что хотите удалить «${item.name}»?`, 'API пока не поддерживает удаление из этого справочника.');
+  }
+  const isUser = button.dataset.action === 'delete-user';
+  const record = isUser ? users.items.find((user) => user.Id === id) : state.supplies.find((item) => item.id === id);
+  if (!record) return;
+  state.deleting = { id, isUser };
+  const title = isUser ? 'Удалить пользователя' : 'Удалить поставку';
+  const description = isUser
+    ? `Учётная запись «${record.Login}» и её доступ к CRM будут удалены.`
+    : `Поставка #${id} от «${record.commingFrom}» будет удалена. Это действие нельзя отменить.`;
+  showDeleteDialog(title, description);
 });
 
 $('#add-supply').addEventListener('click', () => openForm());
-$('#refresh').addEventListener('click', load);
+
+const saleForm = $('#sale-form');
+const saleDialog = $('#sale-dialog');
+const saleItems = $('#sale-items');
+
+function updateSaleItemLabels() {
+  const rows = saleItems.querySelectorAll('.sale-item');
+  rows.forEach((row, index) => {
+    const position = index + 1;
+    row.querySelector('legend').textContent = `Позиция ${position}`;
+    const stock = row.querySelector('.sale-stock');
+    stock.id = `sale-stock-${position}`;
+    row.querySelector('[name="weight"]').setAttribute('aria-describedby', stock.id);
+    const remove = row.querySelector('.remove-sale-item');
+    remove.disabled = rows.length === 1;
+    remove.setAttribute('aria-label', `Удалить позицию ${position}`);
+  });
+}
+
+function addSaleItem() {
+  const row = $('#sale-item-template').content.firstElementChild.cloneNode(true);
+  const supplyField = row.querySelector('[name="supplyId"]');
+  supplyField.innerHTML = option('', 'Выберите поставку') + state.supplies
+    .filter((item) => remaining(item, state.sales) > 0)
+    .map((item) => option(item.id, `#${item.id} · ${item.commingFrom || typeName(item.livestockType)}`))
+    .join('');
+  supplyField.addEventListener('change', () => {
+    const supply = state.supplies.find((item) => item.id === Number(supplyField.value));
+    const stock = supply ? remaining(supply, state.sales) : 0;
+    row.querySelector('[name="offalId"]').innerHTML = option('', 'Без субпродукта')
+      + (supply?.offals ?? []).map((offal) => option(offal.id, offal.name)).join('');
+    row.querySelector('[name="weight"]').max = stock || '';
+    row.querySelector('.sale-stock').textContent = supply ? `Остаток поставки — ${number(stock)} кг.` : '';
+  });
+  row.querySelector('.remove-sale-item').addEventListener('click', () => {
+    const adjacent = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    updateSaleItemLabels();
+    adjacent?.querySelector('[name="supplyId"]').focus();
+    $('#sale-error').hidden = true;
+  });
+  saleItems.append(row);
+  updateSaleItemLabels();
+  return supplyField;
+}
+
+$('#add-sale-item').addEventListener('click', () => addSaleItem().focus());
+
+$('#add-sale').addEventListener('click', () => {
+  saleItems.replaceChildren();
+  addSaleItem();
+  saleForm.elements.date.value = localDate();
+  $('#sale-error').hidden = true;
+  saleDialog.showModal();
+});
+
+saleForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (state.saving) return;
+  $('#sale-error').hidden = true;
+  const controls = saleForm.querySelectorAll('input, select, button');
+  try {
+    const payload = orderPayload(new FormData(saleForm), state.supplies, state.sales);
+    state.saving = true;
+    controls.forEach((control) => { control.disabled = true; });
+    $('#save-sale').textContent = 'Сохраняем…';
+    await api.createOrder(payload);
+    saleDialog.close();
+    toast('Продажа зарегистрирована');
+    await load();
+  } catch (error) {
+    $('#sale-error').textContent = error.message;
+    $('#sale-error').hidden = false;
+  } finally {
+    state.saving = false;
+    controls.forEach((control) => { control.disabled = false; });
+    updateSaleItemLabels();
+    $('#save-sale').textContent = 'Зарегистрировать продажу';
+  }
+});
+
+const userForm = $('#user-form');
+const userDialog = $('#user-dialog');
+
+$('#add-user').addEventListener('click', () => {
+  userForm.reset();
+  $('#user-form-error').hidden = true;
+  userDialog.showModal();
+});
+userDialog.addEventListener('close', () => userForm.reset());
+
+userForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (state.saving) return;
+  const notice = $('#user-form-error');
+  notice.hidden = true;
+  const data = new FormData(userForm);
+  const login = data.get('login').trim();
+  const password = data.get('password');
+  const controls = userForm.querySelectorAll('input, button');
+  try {
+    if (!login || [...login].length > 64) throw new Error('Укажите логин длиной от 1 до 64 символов.');
+    if (!password || new TextEncoder().encode(password).length > 72) {
+      throw new Error('Укажите пароль длиной от 1 до 72 байт.');
+    }
+    state.saving = true;
+    controls.forEach((control) => { control.disabled = true; });
+    $('#save-user').textContent = 'Создаём…';
+    await api.createUser({ login, password, hasAdminRule: data.has('hasAdminRule') });
+    userDialog.close();
+    toast('Пользователь создан');
+    await loadUsers();
+  } catch (error) {
+    notice.textContent = error.message;
+    notice.hidden = false;
+  } finally {
+    state.saving = false;
+    controls.forEach((control) => { control.disabled = false; });
+    $('#save-user').textContent = 'Создать пользователя';
+  }
+});
+
+$('#refresh').addEventListener('click', refreshPage);
 $('#filters').addEventListener('submit', (event) => event.preventDefault());
 $('#filters').addEventListener('input', render);
 $('#filters').addEventListener('change', render);
 $('#filters').addEventListener('reset', () => setTimeout(render, 0));
-document.querySelectorAll('.close-dialog').forEach((button) => button.addEventListener('click', () => $('#supply-dialog').close()));
+document.querySelectorAll('.close-dialog').forEach((button) => button.addEventListener('click', () => button.closest('dialog').close()));
 ['#cancel-delete', '#close-delete'].forEach((selector) => $(selector).addEventListener('click', () => $('#delete-dialog').close()));
 document.querySelectorAll('dialog').forEach((dialog) => dialog.addEventListener('cancel', (event) => { if (state.saving) event.preventDefault(); }));
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', showPage);
 window.addEventListener('beforeunload', (event) => { if (state.saving) event.preventDefault(); });
 $('#today').textContent = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 $('#logout').addEventListener('click', async () => {
   try {
     await api.logout();
     sessionStorage.removeItem('token');
+    sessionStorage.removeItem('is_admin');
     location.replace('/login');
   } catch (error) {
     $('#load-error').hidden = false;
@@ -231,5 +568,8 @@ $('#logout').addEventListener('click', async () => {
   }
 });
 
-if (sessionStorage.getItem('token')) load();
-else location.replace('/login');
+if (sessionStorage.getItem('token')) {
+  if (adminRole === null) loadUsers();
+  else showPage();
+  load();
+} else location.replace('/login');

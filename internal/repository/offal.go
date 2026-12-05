@@ -8,6 +8,7 @@ import (
 
 type OffalRepository interface {
 	GetOffalList() ([]model.Offal, error)
+	UpdateOffal(offal model.Offal) error
 }
 type OffalRepo struct {
 	db *gorm.DB
@@ -25,8 +26,8 @@ func (r *OffalRepo) GetOffalList() ([]model.Offal, error) {
 	return offalList, nil
 }
 
-func (r *OffalRepo) UpdateOffal() error {
-	if err := r.db.Save(&model.Offal{}).Error; err != nil {
+func (r *OffalRepo) UpdateOffal(offal model.Offal) error {
+	if err := r.db.Save(&offal).Error; err != nil {
 		return err
 	}
 	return nil

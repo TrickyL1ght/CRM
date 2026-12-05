@@ -17,14 +17,16 @@
     <nav aria-label="Основная навигация">
       <a href="#supplies" data-page="supplies"><span aria-hidden="true">▤</span>Поставки<span class="nav-count" id="supply-count">—</span></a>
       <a href="#sales" data-page="sales"><span aria-hidden="true">↗</span>Продажи</a>
-      <a href="#offals" data-page="offals"><span aria-hidden="true">▦</span>Субпродукты</a>
+      <a href="#types" data-page="types" hidden><span aria-hidden="true">≡</span>Виды сырья</a>
+      <a href="#offals" data-page="offals" id="offals-link" hidden><span aria-hidden="true">▦</span>Субпродукты</a>
+      <a href="#users" data-page="users" id="users-link" hidden><span aria-hidden="true">♙</span>Пользователи</a>
     </nav>
     <div class="sidebar-bottom"><span class="status-dot"></span>Учёт сырья<small>МясоПром CRM · версия 0.1</small></div>
   </aside>
   <div class="app-shell">
     <header class="topbar"><div><span class="breadcrumb">Рабочая область</span><span class="slash">/</span><span id="breadcrumb-current">Поставки</span></div><time id="today"></time><button class="button secondary" id="logout">Выйти</button></header>
     <main id="main-content">
-      <div class="page-heading"><div><div class="eyebrow">УПРАВЛЕНИЕ СЫРЬЁМ</div><h1 id="page-title">Поставки</h1><p id="page-description">От поступления до остатка — все партии в одном месте.</p></div><button class="button primary" id="add-supply"><span aria-hidden="true">＋</span> Новая поставка</button></div>
+      <div class="page-heading"><div><div class="eyebrow" id="page-eyebrow">УПРАВЛЕНИЕ СЫРЬЁМ</div><h1 id="page-title">Поставки</h1><p id="page-description">От поступления до остатка — все партии в одном месте.</p></div><button class="button primary" id="add-supply" disabled><span aria-hidden="true">＋</span> Новая поставка</button><button class="button primary" id="add-sale" hidden><span aria-hidden="true">＋</span> Новая продажа</button><button class="button primary" id="add-user" hidden><span aria-hidden="true">＋</span> Новый пользователь</button></div>
       <section class="metrics" aria-label="Показатели поставок">
         <article class="metric"><div class="metric-top">Всего поставок<span class="metric-icon">▤</span></div><strong id="metric-count">—</strong><small>В реестре поступлений</small></article>
         <article class="metric"><div class="metric-top">Поступило сырья<span class="metric-icon red">↓</span></div><strong><span id="metric-weight">—</span> <em>кг</em></strong><small>Общий вес всех партий</small></article>
@@ -35,8 +37,8 @@
       <section class="panel">
         <div class="panel-heading"><div><h2 id="table-title">Реестр поставок <span id="result-count" class="count-pill">0</span></h2><p id="table-description">Все зарегистрированные партии сырья</p></div><button id="refresh" class="button secondary">↻ Обновить</button></div>
         <form id="filters" class="filters" role="search">
-          <label class="search-field"><span aria-hidden="true">⌕</span><input name="query" id="search" type="search" aria-label="Поиск по поставщику или номеру" placeholder="Поставщик или № поставки"></label>
-          <label><span class="sr-only">Вид сырья</span><select name="type" id="type-filter"><option value="">Все виды сырья</option value="cattle">КРС</option><option value="pig">Свинина</option><option value="sheep">Баранина</option><option value="poultry">Птица</option></select></label>
+          <label class="search-field"><span aria-hidden="true">⌕</span><input name="query" id="search" type="search" aria-label="Поиск по поставщику, номеру или виду сырья" placeholder="Поставщик, № поставки или вид сырья"></label>
+          <label><span class="sr-only">Вид сырья</span><select name="type" id="type-filter"><option value="">Все виды сырья</option></select></label>
           <label class="date-filter">С <input type="date" name="from" aria-label="Начало периода"></label>
           <label class="date-filter">По <input type="date" name="to" aria-label="Конец периода"></label>
           <button type="reset" class="text-button">Сбросить</button>
@@ -52,13 +54,82 @@
       <div class="dialog-heading"><div><div class="eyebrow">РЕЕСТР ПОСТУПЛЕНИЙ</div><h2 id="form-title">Новая поставка</h2></div><button type="button" class="icon-button close-dialog" aria-label="Закрыть">×</button></div>
       <p class="form-intro">Заполните данные партии. Поля со звёздочкой обязательны.</p>
       <label class="field">Поставщик *<input name="commingFrom" required maxlength="255" placeholder="Например, ООО «Агроферма»" autocomplete="organization"></label>
-      <div class="form-grid"><label class="field">Вид сырья *<input name="livestockType" list="livestock-options" required maxlength="25" placeholder="Выберите или введите"><datalist id="livestock-options"><option value="cattle">КРС</option><option value="pig">Свинина</option><option value="sheep">Баранина</option><option value="poultry">Птица</option></datalist></label><label class="field">Дата поступления *<input type="date" name="dateOfReceipt" required min="1970-01-02" max="9999-12-31"></label></div>
+      <div class="form-grid"><label class="field">Вид сырья *<select name="livestockType" required></select></label><label class="field">Дата поступления *<input type="date" name="dateOfReceipt" required min="1970-01-02" max="9999-12-31"></label></div>
       <label class="field">Вес партии, кг *<input type="number" name="weight" required min="1" max="2147483647" step="1" placeholder="0"><small>Целое число в килограммах</small></label>
       <fieldset><legend>Субпродукты</legend><div id="offal-options" class="offal-options"></div><p id="offal-hint" class="field-hint"></p></fieldset>
       <div id="form-error" class="notice error" role="alert" hidden></div>
       <div class="dialog-actions"><button type="button" class="button secondary close-dialog">Отмена</button><button type="submit" class="button primary" id="save-supply">Сохранить поставку</button></div>
     </form>
   </dialog>
+  <dialog id="user-dialog" aria-labelledby="user-title">
+    <form id="user-form">
+      <div class="dialog-heading">
+        <h2 id="user-title">Новый пользователь</h2>
+        <button type="button" class="icon-button close-dialog" aria-label="Закрыть">×</button>
+      </div>
+      <p class="form-intro">Задайте логин и пароль для входа в CRM.</p>
+      <label class="field">Логин<input name="login" required autocapitalize="none" spellcheck="false" autocomplete="off"></label>
+      <label class="field">Пароль<input name="password" type="password" required autocomplete="new-password"></label>
+      <label class="checkbox-field"><input name="hasAdminRule" type="checkbox"> Права администратора</label>
+      <div id="user-form-error" class="notice error" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="button" class="button secondary close-dialog">Отмена</button>
+        <button type="submit" class="button primary" id="save-user">Создать пользователя</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="record-dialog" aria-labelledby="record-title">
+    <div class="dialog-heading">
+      <h2 id="record-title"></h2>
+      <button type="button" class="icon-button close-dialog" aria-label="Закрыть">×</button>
+    </div>
+    <div id="record-content"></div>
+    <div class="dialog-actions"><button type="button" class="button secondary close-dialog">Закрыть</button></div>
+  </dialog>
+  <dialog id="dictionary-dialog" aria-labelledby="dictionary-title">
+    <form id="dictionary-form">
+      <div class="dialog-heading">
+        <h2 id="dictionary-title">Редактирование записи</h2>
+        <button type="button" class="icon-button close-dialog" aria-label="Закрыть">×</button>
+      </div>
+      <label class="field">Код<input name="id" readonly></label>
+      <label class="field">Наименование<input name="name" required></label>
+      <label class="checkbox-field" id="dictionary-multiple"><input name="multiple" type="checkbox"> Может быть больше одного в поставке</label>
+      <div id="dictionary-warning" class="notice error" hidden>API пока не поддерживает изменение видов сырья.</div>
+      <div id="dictionary-form-error" class="notice error" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="button" class="button secondary close-dialog">Отмена</button>
+        <button type="submit" class="button primary" id="save-dictionary">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="sale-dialog" aria-labelledby="sale-title">
+    <form id="sale-form">
+      <div class="dialog-heading">
+        <h2 id="sale-title">Новая продажа</h2>
+        <button type="button" class="icon-button close-dialog" aria-label="Закрыть">×</button>
+      </div>
+      <label class="field sale-date">Дата продажи *<input name="date" type="date" required min="1970-01-02" max="9999-12-31"></label>
+      <div id="sale-items"></div>
+      <button id="add-sale-item" type="button" class="button secondary sale-add-item">＋ Добавить позицию</button>
+      <div id="sale-error" class="notice error" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="button" class="button secondary close-dialog">Отмена</button>
+        <button type="submit" class="button primary" id="save-sale">Зарегистрировать продажу</button>
+      </div>
+    </form>
+  </dialog>
+  <template id="sale-item-template">
+    <fieldset class="sale-item">
+      <legend></legend>
+      <label class="field">Поставка *<select name="supplyId" required></select></label>
+      <div class="form-grid">
+        <label class="field">Субпродукт<select name="offalId"><option value="">Без субпродукта</option></select></label>
+        <label class="field">Вес позиции, кг *<input name="weight" type="number" required min="1" step="1"><small class="sale-stock"></small></label>
+      </div>
+      <button type="button" class="text-button remove-sale-item">Удалить позицию</button>
+    </fieldset>
+  </template>
   <dialog id="delete-dialog" aria-labelledby="delete-title"><div class="dialog-heading"><h2 id="delete-title">Удалить поставку?</h2><button class="icon-button" id="close-delete" aria-label="Закрыть">×</button></div><p id="delete-description"></p><div id="delete-error" class="notice error" role="alert" hidden></div><div class="dialog-actions"><button class="button secondary" id="cancel-delete">Отмена</button><button class="button primary" id="confirm-delete">Удалить поставку</button></div></dialog>
   <div id="toast" role="status" hidden></div>
 </body>

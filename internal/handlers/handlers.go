@@ -30,6 +30,13 @@ func (h *Handlers) InitRoutes() *gin.Engine {
 
 	router.GET("/dictionary", h.GetDictionary)
 
+	userApi := router.Group("/user", h.UserIsAdmin)
+	{
+		userApi.POST("", h.CreateUser)
+		userApi.GET("", h.GetUserList)
+		userApi.DELETE("/:id", h.DeleteUser)
+	}
+
 	supplyApi := router.Group("/supply")
 	{
 		supplyApi.POST("", h.CreateSupply)
@@ -42,6 +49,7 @@ func (h *Handlers) InitRoutes() *gin.Engine {
 	offalApi := router.Group("/offal")
 	{
 		offalApi.GET("", h.GetOffalList)
+		offalApi.PUT("/:id", h.UpdateOffal)
 	}
 
 	salesApi := router.Group("/sales")

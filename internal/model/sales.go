@@ -9,7 +9,7 @@ type Sale struct {
 	Weight        int   `json:"weight"`
 	Date          int64 `json:"date"`
 	LivestockType int   `json:"livestockType"`
-	OffalId       int   `json:"offalId"`
+	OffalId       int   `json:"offalId" gorm:"default:null"`
 	SupplyId      int   `json:"supplyId"`
 }
 

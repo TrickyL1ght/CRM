@@ -14,9 +14,24 @@ type UserRepository interface {
 	DeleteSession(hash string) error
 	CreateUser(user model.User) error
 	GetUserByToken(hash string) (model.User, error)
+	GetUserList() ([]model.User, error)
+	DeleteUser(id int) error
 }
 
 type UserRepo struct{ db *gorm.DB }
+
+func (r *UserRepo) DeleteUser(id int) error {
+	err := r.db.Delete(&model.User{}, id).Error
+	return err
+}
+
+func (r *UserRepo) GetUserList() ([]model.User, error) {
+	var userList []model.User
+	if err := r.db.Find(&userList).Error; err != nil {
+		return nil, err
+	}
+	return userList, nil
+}
 
 func NewUserRepo(db *gorm.DB) *UserRepo { return &UserRepo{db: db} }
 

@@ -20,7 +20,7 @@ const files = new Map([
 export function createServer(target = backend) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    if (/^\/api\/(supply(?:\/\d+)?|offal|sales|auth\/(?:login|logout))$/.test(url.pathname)) {
+    if (/^\/api\/((?:supply|user|offal)(?:\/\d+)?|dictionary|sales(?:\/create)?|auth\/(?:login|logout))$/.test(url.pathname)) {
       const upstream = new URL(url.pathname.slice(4) + url.search, target);
       const transport = upstream.protocol === 'https:' ? https : http;
       const proxy = transport.request(upstream, {

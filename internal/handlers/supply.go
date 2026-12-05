@@ -74,11 +74,13 @@ func (h Handlers) UpdateSupply(c *gin.Context) {
 	var request model.Supply
 	if err := c.ShouldBindJSON(&request); err != nil {
 		c.JSON(400, gin.H{})
+		return
 	}
 
 	supplyId, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		c.JSON(400, map[string]string{"message": "incorrect id"})
+		return
 	}
 
 	request.Id = supplyId
@@ -86,6 +88,7 @@ func (h Handlers) UpdateSupply(c *gin.Context) {
 	err = h.service.UpdateSupply(request)
 	if err != nil {
 		c.JSON(400, err)
+		return
 	}
 
 	c.JSON(200, gin.H{})
@@ -95,11 +98,13 @@ func (h Handlers) DeleteSupply(c *gin.Context) {
 	supplyId, err := strconv.Atoi(c.Param("id"))
 	if err != nil {
 		c.JSON(400, map[string]string{"message": "incorrect id"})
+		return
 	}
 
 	err = h.service.DeleteSupply(supplyId)
 	if err != nil {
-		c.JSON(400, err)
+		c.JSON(400, err.Error())
+		return
 	}
 
 	c.JSON(200, gin.H{})
