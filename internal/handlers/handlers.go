@@ -19,7 +19,14 @@ func (h *Handlers) InitRoutes() *gin.Engine {
 	router := gin.New()
 
 	router.Use(gin.Recovery(), gin.Logger())
-	router.Use(cors.Default())
+	config := cors.DefaultConfig()
+	config.AllowAllOrigins = true
+	config.AllowHeaders = append(config.AllowHeaders, "Authorization")
+	router.Use(cors.New(config))
+
+	router.POST("/auth/login", h.Login)
+	router.Use(h.RequireUser)
+	router.POST("/auth/logout", h.Logout)
 
 	router.GET("/dictionary", h.GetDictionary)
 

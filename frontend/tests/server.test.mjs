@@ -53,3 +53,22 @@ test('Недоступный backend возвращает понятную ош�
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /API недоступен/);
 });
+
+test('Форма входа доступна, прокси передаёт запросы входа и выхода', async (t) => {
+  const backend = http.createServer((req, res) => {
+    res.end(JSON.stringify({ path: req.url, method: req.method, auth: req.headers.authorization }));
+  });
+  const target = await listen(backend);
+  t.after(() => backend.close());
+  const server = createServer(new URL(target));
+  const url = await listen(server);
+  t.after(() => server.close());
+  assert.match(await (await fetch(url + '/login')).text(), /id="auth-form"/);
+  assert.equal((await fetch(url + '/src/login.js')).status, 200);
+  assert.equal((await fetch(url + '/api/auth/register', { method: 'POST' })).status, 404);
+  for (const action of ['login', 'logout']) {
+    const path = '/auth/' + action;
+    const res = await fetch(url + '/api' + path, { method: 'POST', headers: { Authorization: 'Bearer test' } });
+    assert.deepEqual(await res.json(), { path, method: 'POST', auth: 'Bearer test' });
+  }
+});

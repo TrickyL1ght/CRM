@@ -7,6 +7,7 @@ type Service struct {
 	OffalService
 	SalesService
 	LivestockTypeService
+	UserService
 }
 
 func NewService(repository repository.Repository) Service {
@@ -15,5 +16,6 @@ func NewService(repository repository.Repository) Service {
 		NewOffalServ(repository),
 		NewSalesServ(repository),
 		NewLivestockTypeServ(repository),
+		NewUserServ(repository.UserRepository),
 	}
 }

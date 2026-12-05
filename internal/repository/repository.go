@@ -7,6 +7,7 @@ type Repository struct {
 	OffalRepository
 	SalesRepository
 	LivestockTypeRepository
+	UserRepository
 }
 
 func NewRepository(db *gorm.DB) Repository {
@@ -15,5 +16,6 @@ func NewRepository(db *gorm.DB) Repository {
 		NewOffalRepo(db),
 		NewSalesRepo(db),
 		NewLivestockTypeRepo(db),
+		NewUserRepo(db),
 	}
 }
