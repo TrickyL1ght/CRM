@@ -1,6 +1,7 @@
 package service
 
 import (
+	"CRM/internal/model"
 	"CRM/internal/repository"
 	"crypto/rand"
 	"crypto/sha256"
@@ -19,6 +20,8 @@ type UserService interface {
 	Login(login, password string) (string, error)
 	HasSession(token string) (bool, error)
 	Logout(token string) error
+	GetUserByToken(token string) (model.User, error)
+	CreateUser(user model.User) error
 }
 
 type UserServ struct{ repository repository.UserRepository }
@@ -55,4 +58,21 @@ func (s *UserServ) HasSession(token string) (bool, error) {
 
 func (s *UserServ) Logout(token string) error {
 	return s.repository.DeleteSession(sessionHash(token))
+}
+
+func (s *UserServ) CreateUser(user model.User) error {
+	return s.repository.CreateUser(user)
+}
+
+func (s *UserServ) UserIsAdmin(login string) (bool, error) {
+	user, err := s.repository.GetUserByLogin(login)
+	if err != nil {
+		return false, err
+	}
+	return user.HasAdminRule, nil
+}
+
+func (s *UserServ) GetUserByToken(token string) (model.User, error) {
+	hash := sessionHash(token)
+	return s.repository.GetUserByToken(hash)
 }

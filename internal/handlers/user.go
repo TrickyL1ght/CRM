@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"CRM/internal/model"
 	"CRM/internal/service"
 	"errors"
 	"net/http"
@@ -57,4 +58,34 @@ func (h *Handlers) Logout(c *gin.Context) {
 		return
 	}
 	c.Status(204)
+}
+
+func (h *Handlers) CreateUser(c *gin.Context) {
+	token := c.GetHeader("Authorization")
+
+	client, err := h.service.GetUserByToken(token)
+	if err != nil {
+		c.JSON(500, gin.H{"error": err.Error(), "message": "Ошибка при распознавании пользователя"})
+		return
+	}
+
+	if !client.HasAdminRule {
+		c.JSON(403, gin.H{"error": "Создание пользователей доступно только админам"})
+		return
+	}
+
+	var request model.User
+	if err := c.ShouldBindJSON(&request); err != nil {
+		c.JSON(400, gin.H{"error": err.Error(),
+			"message": "Ошибка при распознавании тела запроса"})
+		return
+	}
+
+	err = h.service.CreateUser(request)
+	if err != nil {
+		c.JSON(500, gin.H{"error": err.Error(), "message": "Ошибка при создании пользователя"})
+		return
+	}
+
+	c.JSON(200, gin.H{"message": "Пользователь успешно создан"})
 }
