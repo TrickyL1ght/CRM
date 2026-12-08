@@ -31,7 +31,7 @@ func (r *SupplyRepo) CreateSupply(supply model.Supply) error {
 
 func (r *SupplyRepo) ListSupplies() ([]model.Supply, error) {
 	var supplyList []model.Supply
-	if err := r.db.Preload("Offals").Preload("Sale").Find(&supplyList).Error; err != nil {
+	if err := r.db.Preload("Sale").Find(&supplyList).Error; err != nil {
 		return nil, err
 	}
 	return supplyList, nil

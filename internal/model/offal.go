@@ -9,3 +9,9 @@ type Offal struct {
 func (o Offal) TableName() string {
 	return "offal"
 }
+
+type Supply_Offal struct {
+	OffalId  int    `json:"offal_id"`
+	Name     string `json:"name"`
+	Quantity int    `json:"quantity"`
+}

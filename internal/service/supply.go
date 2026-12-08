@@ -26,11 +26,37 @@ func (s SupplyServ) CreateSupply(supply model.Supply) error {
 }
 
 func (s SupplyServ) ListSupplies() ([]model.Supply, error) {
-	return s.repository.ListSupplies()
+	supply_list, err := s.repository.ListSupplies()
+	if err != nil {
+		return nil, err
+	}
+
+	var supplyIds []int
+
+	for _, supply := range supply_list {
+		supplyIds = append(supplyIds, supply.Id)
+	}
+
+	offalsBySupply, err := s.repository.GetSupplyOffal(supplyIds)
+	if err != nil {
+		return nil, err
+	}
+
+	for i := range supply_list {
+		supply_list[i].Offals = offalsBySupply[supply_list[i].Id]
+	}
+
+	return supply_list, err
 }
 
 func (s SupplyServ) GetSupply(id int) (model.Supply, error) {
-	return s.repository.GetSupply(id)
+	supply, err := s.repository.GetSupply(id)
+	if err != nil {
+		return model.Supply{}, err
+	}
+	offalBySupply, err := s.repository.GetSupplyOffal([]int{supply.Id})
+	supply.Offals = offalBySupply[supply.Id]
+	return supply, err
 }
 
 func (s SupplyServ) UpdateSupply(supply model.Supply) error {
