@@ -46,7 +46,7 @@ func (r *SupplyRepo) GetSupply(id int) (model.Supply, error) {
 }
 
 func (r *SupplyRepo) UpdateSupply(supply model.Supply) error {
-	if err := r.db.Save(&supply).Error; err != nil {
+	if err := r.db.Session(&gorm.Session{FullSaveAssociations: true}).Save(&supply).Error; err != nil {
 		return err
 	}
 	return nil

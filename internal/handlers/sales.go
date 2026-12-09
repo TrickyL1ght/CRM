@@ -24,12 +24,7 @@ func (h *Handlers) CreateOrder(c *gin.Context) {
 		return
 	}
 
-	var salesList []model.Sale
-	for _, sale := range request.Sales {
-		salesList = append(salesList, sale)
-	}
-
-	if err := h.service.CreateOrder(salesList); err != nil {
+	if err := h.service.CreateOrder(request); err != nil {
 		c.JSON(400, gin.H{"error": fmt.Sprintf("Ошибка при сохранении продажи: %s", err.Error())})
 		return
 	}

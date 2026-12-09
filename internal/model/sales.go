@@ -1,8 +1,8 @@
 package model
 
 type Order struct {
-	Id     int
-	SaleId int
+	OrderId int `gorm:"autoIncrement"`
+	SaleId  int `gorm:"many2many:orders"`
 }
 type Sale struct {
 	Id            int   `json:"sales_id"`

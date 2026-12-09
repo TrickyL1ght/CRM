@@ -11,7 +11,7 @@ import (
 type SalesRepository interface {
 	GetSalesList() ([]model.Sale, error)
 	GetSalesById(id int) ([]model.Sale, error)
-	CreateOrder(sales []model.Sale) error
+	CreateOrder(sales model.CreateOrderRequest) error
 }
 
 type SalesRepo struct {
@@ -38,10 +38,10 @@ func (r *SalesRepo) GetSalesById(id int) ([]model.Sale, error) {
 	return salesList, nil
 }
 
-func (r *SalesRepo) CreateOrder(sales []model.Sale) error {
+func (r *SalesRepo) CreateOrder(sales model.CreateOrderRequest) error {
 	err := r.db.Transaction(func(tx *gorm.DB) error {
 		var salesId []int
-		for _, sale := range sales {
+		for _, sale := range sales.Sales {
 			if err := tx.Create(&sale).Error; err != nil {
 				var errNotFound *pgconn.PgError
 				if errors.As(err, &errNotFound) && errNotFound.ConstraintName == "sales_supply_id_fkey" && errNotFound.Code == "23503" {
@@ -52,8 +52,9 @@ func (r *SalesRepo) CreateOrder(sales []model.Sale) error {
 			salesId = append(salesId, sale.Id)
 		}
 
+		order := model.Order{}
 		for _, id := range salesId {
-			order := model.Order{SaleId: id}
+			order.SaleId = id
 			if err := tx.Create(&order).Error; err != nil {
 				return err
 			}

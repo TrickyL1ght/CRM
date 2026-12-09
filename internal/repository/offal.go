@@ -9,7 +9,7 @@ import (
 type OffalRepository interface {
 	GetOffalList() ([]model.Offal, error)
 	UpdateOffal(offal model.Offal) error
-	GetSupplyOffal(supplyIds []int) (map[int][]model.Supply_Offal, error)
+	GetSupplyOffal(supplyIds []int) (map[int][]model.SupplyOffal, error)
 }
 type OffalRepo struct {
 	db *gorm.DB
@@ -34,10 +34,10 @@ func (r *OffalRepo) UpdateOffal(offal model.Offal) error {
 	return nil
 }
 
-func (r *OffalRepo) GetSupplyOffal(supplyIds []int) (map[int][]model.Supply_Offal, error) {
+func (r *OffalRepo) GetSupplyOffal(supplyIds []int) (map[int][]model.SupplyOffal, error) {
 	var supply_offal []struct {
-		SupplyId           int
-		model.Supply_Offal `gorm:"embedded"`
+		SupplyId          int
+		model.SupplyOffal `gorm:"embedded"`
 	}
 
 	if err := r.db.Table("supply_offal AS so").
@@ -47,9 +47,9 @@ func (r *OffalRepo) GetSupplyOffal(supplyIds []int) (map[int][]model.Supply_Offa
 		Scan(&supply_offal).Error; err != nil {
 		return nil, err
 	}
-	rows := make(map[int][]model.Supply_Offal)
+	rows := make(map[int][]model.SupplyOffal)
 	for _, supply := range supply_offal {
-		rows[supply.SupplyId] = append(rows[supply.SupplyId], supply.Supply_Offal)
+		rows[supply.SupplyId] = append(rows[supply.SupplyId], supply.SupplyOffal)
 	}
 	return rows, nil
 }

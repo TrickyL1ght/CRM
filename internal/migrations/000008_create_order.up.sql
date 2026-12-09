@@ -1,4 +1,5 @@
 CREATE TABLE IF NOT EXISTS orders (
-    id SERIAL PRIMARY KEY,
-    sale_id INT NOT NULL REFERENCES sales(id)
+    order_id SERIAL,
+    sale_id INT NOT NULL REFERENCES sales(id),
+    CONSTRAINT uq_indx_order_sale UNIQUE (order_id, sale_id)
 );

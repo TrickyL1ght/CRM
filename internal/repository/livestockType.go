@@ -9,6 +9,7 @@ import (
 type LivestockTypeRepository interface {
 	GetLivestockTypeList() ([]model.LivestockType, error)
 	GetLivestockTypeById(id int) (model.LivestockType, error)
+	CreateLivestockType(livestockType model.LivestockType) error
 }
 
 type LivestockTypeRepo struct {
@@ -33,4 +34,9 @@ func (r *LivestockTypeRepo) GetLivestockTypeById(id int) (model.LivestockType, e
 		return model.LivestockType{}, err
 	}
 	return livestockType, nil
+}
+
+func (r *LivestockTypeRepo) CreateLivestockType(livestockType model.LivestockType) error {
+	err := r.db.Create(&livestockType).Error
+	return err
 }

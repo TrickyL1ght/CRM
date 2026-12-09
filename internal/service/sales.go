@@ -9,7 +9,7 @@ import (
 type SalesService interface {
 	GetSalesList() ([]model.Sale, error)
 	GetReminderById(id int) (int, error)
-	CreateOrder(sales []model.Sale) error
+	CreateOrder(sales model.CreateOrderRequest) error
 }
 
 type SalesServ struct {
@@ -55,6 +55,6 @@ func (s *SalesServ) GetReminderById(id int) (int, error) {
 	return reminder, nil
 }
 
-func (s *SalesServ) CreateOrder(sales []model.Sale) error {
+func (s *SalesServ) CreateOrder(sales model.CreateOrderRequest) error {
 	return s.repository.CreateOrder(sales)
 }
