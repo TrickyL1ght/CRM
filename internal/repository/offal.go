@@ -10,6 +10,8 @@ type OffalRepository interface {
 	GetOffalList() ([]model.Offal, error)
 	UpdateOffal(offal model.Offal) error
 	GetSupplyOffal(supplyIds []int) (map[int][]model.SupplyOffal, error)
+	CreateOffal(offal model.Offal) error
+	DeleteOffal(id int) error
 }
 type OffalRepo struct {
 	db *gorm.DB
@@ -47,9 +49,22 @@ func (r *OffalRepo) GetSupplyOffal(supplyIds []int) (map[int][]model.SupplyOffal
 		Scan(&supply_offal).Error; err != nil {
 		return nil, err
 	}
+
 	rows := make(map[int][]model.SupplyOffal)
+
 	for _, supply := range supply_offal {
 		rows[supply.SupplyId] = append(rows[supply.SupplyId], supply.SupplyOffal)
 	}
+
 	return rows, nil
+}
+
+func (r *OffalRepo) CreateOffal(offal model.Offal) error {
+	err := r.db.Create(&offal).Error
+	return err
+}
+
+func (r *OffalRepo) DeleteOffal(id int) error {
+	err := r.db.Delete(&model.Offal{}, id).Error
+	return err
 }

@@ -29,25 +29,21 @@ test('Статика и прокси сохраняют маршрут, мето
   assert.equal(html.headers.get('content-type'), 'text/html; charset=utf-8');
   for (const asset of ['app.js', 'api.js', 'domain.js', 'styles.css']) assert.equal((await fetch(`${url}/src/${asset}`)).status, 200);
   await fetch(`${url}/api/supply`);
-  await fetch(`${url}/api/offal`);
   await fetch(`${url}/api/sales`);
   await fetch(`${url}/api/dictionary`);
   const order = JSON.stringify({ sales: [{ supplyId: 17, livestockType: 1, weight: 20 }] });
   assert.equal((await fetch(`${url}/api/sales/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: order })).status, 200);
-  const body = JSON.stringify({ livestockType: 1, weight: 500, commingFrom: 'Агроферма' });
+  const body = JSON.stringify({ livestockType: 1, weight: 500, commingFrom: 'Агроферма', offals: [{ offal_id: 2, quantity: 3 }] });
   await fetch(`${url}/api/supply/17`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body });
-  const offal = JSON.stringify({ id: 2, name: 'Печень', multiple: true });
-  assert.equal((await fetch(`${url}/api/offal/2`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: offal })).status, 200);
   const error = await fetch(`${url}/api/supply/17`, { method: 'DELETE' });
   assert.equal(error.status, 400);
   assert.deepEqual(await error.json(), { error: 'Связанная продажа' });
   assert.deepEqual(received.map(({ url, method }) => [url, method]), [
-    ['/supply', 'GET'], ['/offal', 'GET'], ['/sales', 'GET'], ['/dictionary', 'GET'],
-    ['/sales/create', 'POST'], ['/supply/17', 'PUT'], ['/offal/2', 'PUT'], ['/supply/17', 'DELETE'],
+    ['/supply', 'GET'], ['/sales', 'GET'], ['/dictionary', 'GET'],
+    ['/sales/create', 'POST'], ['/supply/17', 'PUT'], ['/supply/17', 'DELETE'],
   ]);
-  assert.equal(received[4].body, order);
-  assert.equal(received[5].body, body);
-  assert.equal(received[6].body, offal);
+  assert.equal(received[3].body, order);
+  assert.equal(received[4].body, body);
   assert.equal((await fetch(`${url}/.env`)).status, 404);
   assert.equal((await fetch(`${url}/api/arbitrary`)).status, 404);
 });
@@ -83,7 +79,7 @@ test('Форма входа доступна, прокси передаёт за
   }
 });
 
-test('Прокси передаёт авторизацию, тело и статусы маршрутов пользователей', async (t) => {
+test('Прокси передаёт авторизацию, тело и статусы административных маршрутов', async (t) => {
   const backend = http.createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
@@ -98,9 +94,19 @@ test('Прокси передаёт авторизацию, тело и стат
 
   const html = await (await fetch(url)).text();
   assert.match(html, /id="user-form"/);
-  assert.equal((await fetch(`${url}/api/user`)).status, 403);
+  assert.equal((await fetch(`${url}/api/admin/user`)).status, 403);
+  assert.equal((await fetch(`${url}/api/user`)).status, 404);
+  assert.equal((await fetch(`${url}/api/offal`)).status, 404);
   const credentials = JSON.stringify({ login: 'employee', password: 'test-password' });
-  for (const [method, path, body] of [['GET', '/user'], ['POST', '/user', credentials], ['DELETE', '/user/12']]) {
+  const offal = JSON.stringify({ name: 'Печень', multiple: true });
+  const updatedOffal = JSON.stringify({ id: 2, name: 'Печень', multiple: false });
+  const type = JSON.stringify({ name: 'Корова' });
+  const routes = [
+    ['GET', '/admin/user'], ['POST', '/admin/user', credentials], ['DELETE', '/admin/user/12'],
+    ['GET', '/admin/offal'], ['POST', '/admin/offal', offal], ['PUT', '/admin/offal/2', updatedOffal], ['DELETE', '/admin/offal/2'],
+    ['POST', '/admin/livestockType', type], ['PUT', '/admin/livestockType/3', type], ['DELETE', '/admin/livestockType/3'],
+  ];
+  for (const [method, path, body] of routes) {
     const response = await fetch(`${url}/api${path}`, {
       method, body, headers: { Authorization: 'Bearer admin', 'Content-Type': 'application/json' },
     });

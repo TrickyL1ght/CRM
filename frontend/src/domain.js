@@ -37,17 +37,14 @@ export function supplyPayload(form, offals, existing) {
   }
   if (!Number.isFinite(timestamp) || timestamp <= 0) throw new Error('Укажите корректную дату поступления.');
   const selected = new Set(form.getAll('offals').map(Number));
-  const selectedOffals = offals.filter((offal) => selected.has(offal.id));
-  for (const offal of selectedOffals) {
-    if (existing || offal.multiple !== true) continue;
-    const quantity = Number(form.get(`offalQuantity:${offal.id}`));
+  const selectedOffals = offals.filter((offal) => selected.has(offal.id)).map((offal) => {
+    const savedQuantity = existing?.offals?.find((item) => item.offal_id === offal.id)?.quantity;
+    const quantity = offal.multiple ? Number(form.get(`offalQuantity:${offal.id}`)) : savedQuantity ?? 1;
     if (!Number.isInteger(quantity) || quantity < 1 || quantity > 2147483647) {
       throw new Error(`Укажите целое количество для «${offal.name}» от 1 до 2 147 483 647.`);
     }
-    if (quantity > 1) {
-      throw new Error(`Для «${offal.name}» указано ${number(quantity)} шт. API пока сохраняет только одну единицу на субпродукт.`);
-    }
-  }
+    return { offal_id: offal.id, quantity };
+  });
   return {
     ...(existing ? { id: existing.id } : {}),
     livestockType: type, dateOfReceipt: timestamp, commingFrom: supplier, weight,
@@ -70,7 +67,7 @@ export function orderPayload(form, supplies, sales) {
     const supply = supplies.find((item) => item.id === Number(id));
     if (!supply) throw new Error(`Позиция ${position} — выберите поставку.`);
     const offalId = Number(offalIds[index]);
-    if (offalId !== 0 && !supply.offals?.some((offal) => offal.id === offalId)) {
+    if (offalId !== 0 && !supply.offals?.some((offal) => offal.offal_id === offalId)) {
       throw new Error(`Позиция ${position} — выберите субпродукт из этой поставки.`);
     }
     const weight = Number(weights[index]);

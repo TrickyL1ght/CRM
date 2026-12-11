@@ -26,7 +26,7 @@
   <div class="app-shell">
     <header class="topbar"><div><span class="breadcrumb">Рабочая область</span><span class="slash">/</span><span id="breadcrumb-current">Поставки</span></div><time id="today"></time><button class="button secondary" id="logout">Выйти</button></header>
     <main id="main-content">
-      <div class="page-heading"><div><div class="eyebrow" id="page-eyebrow">УПРАВЛЕНИЕ СЫРЬЁМ</div><h1 id="page-title">Поставки</h1><p id="page-description">От поступления до остатка — все партии в одном месте.</p></div><button class="button primary" id="add-supply" disabled><span aria-hidden="true">＋</span> Новая поставка</button><button class="button primary" id="add-sale" hidden><span aria-hidden="true">＋</span> Новая продажа</button><button class="button primary" id="add-user" hidden><span aria-hidden="true">＋</span> Новый пользователь</button></div>
+      <div class="page-heading"><div><div class="eyebrow" id="page-eyebrow">УПРАВЛЕНИЕ СЫРЬЁМ</div><h1 id="page-title">Поставки</h1><p id="page-description">От поступления до остатка — все партии в одном месте.</p></div><button class="button primary" id="add-supply" disabled><span aria-hidden="true">＋</span> Новая поставка</button><button class="button primary" id="add-sale" hidden><span aria-hidden="true">＋</span> Новая продажа</button><button class="button primary" id="add-user" hidden><span aria-hidden="true">＋</span> Новый пользователь</button><button class="button primary" id="add-dictionary" hidden></button></div>
       <section class="metrics" aria-label="Показатели поставок">
         <article class="metric"><div class="metric-top">Всего поставок<span class="metric-icon">▤</span></div><strong id="metric-count">—</strong><small>В реестре поступлений</small></article>
         <article class="metric"><div class="metric-top">Поступило сырья<span class="metric-icon red">↓</span></div><strong><span id="metric-weight">—</span> <em>кг</em></strong><small>Общий вес всех партий</small></article>
@@ -92,10 +92,9 @@
         <h2 id="dictionary-title">Редактирование записи</h2>
         <button type="button" class="icon-button close-dialog" aria-label="Закрыть">×</button>
       </div>
-      <label class="field">Код<input name="id" readonly></label>
+      <label class="field" id="dictionary-id">Код<input name="id" readonly></label>
       <label class="field">Наименование<input name="name" required></label>
       <label class="checkbox-field" id="dictionary-multiple"><input name="multiple" type="checkbox"> Может быть больше одного в поставке</label>
-      <div id="dictionary-warning" class="notice error" hidden>API пока не поддерживает изменение видов сырья.</div>
       <div id="dictionary-form-error" class="notice error" role="alert" hidden></div>
       <div class="dialog-actions">
         <button type="button" class="button secondary close-dialog">Отмена</button>

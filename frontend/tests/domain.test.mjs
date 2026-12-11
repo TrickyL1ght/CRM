@@ -4,7 +4,7 @@ import { filterSupplies, remaining, supplyPayload, orderPayload, escapeHTML } fr
 
 const types = [{ id: 1, name: 'Бык' }, { id: 2, name: 'Корова' }];
 const supplies = [
-  { id: 1, commingFrom: 'Агроферма', livestockType: 1, dateOfReceipt: 1793700000, weight: 500, offals: [{ id: 2, name: 'Печень' }] },
+  { id: 1, commingFrom: 'Агроферма', livestockType: 1, dateOfReceipt: 1793700000, weight: 500, offals: [{ offal_id: 2, quantity: 3 }] },
   { id: 2, commingFrom: 'Север', livestockType: 2, dateOfReceipt: 1793786400, weight: 700 },
 ];
 
@@ -34,22 +34,26 @@ test('Поставка отправляется с числовым ID вида 
   assert.equal(payload.weight, 500);
   assert.equal(payload.livestockType, 1);
   assert.ok(payload.dateOfReceipt > 1e9 && payload.dateOfReceipt < 1e10);
-  assert.deepEqual(payload.offals, [{ id: 2, name: 'Печень' }]);
+  assert.deepEqual(payload.offals, [{ offal_id: 2, quantity: 1 }]);
   assert.equal('sale' in payload, false);
   assert.equal('id' in supplyPayload(form(), [], null), false);
 });
 
-test('Количество проверяется только у выбранных субпродуктов с multiple при создании поставки', () => {
+test('Количество выбранных субпродуктов передаётся при создании и редактировании поставки', () => {
   const items = [{ id: 2, name: 'Печень', multiple: true }, { id: 3, name: 'Язык', multiple: true }];
   const input = form();
   input.set('offalQuantity:2', '1');
   input.set('offalQuantity:3', '4');
-  assert.deepEqual(supplyPayload(input, items).offals, [items[0]]);
+  assert.deepEqual(supplyPayload(input, items).offals, [{ offal_id: 2, quantity: 1 }]);
   input.set('offalQuantity:2', '3');
-  assert.throws(() => supplyPayload(input, items), /API пока сохраняет только одну единицу/);
-  assert.deepEqual(supplyPayload(input, items, { id: 1 }).offals, [items[0]]);
-  input.set('offalQuantity:2', '0');
-  assert.throws(() => supplyPayload(input, items), /Укажите целое количество/);
+  assert.deepEqual(supplyPayload(input, items).offals, [{ offal_id: 2, quantity: 3 }]);
+  assert.deepEqual(supplyPayload(input, items, supplies[0]).offals, [{ offal_id: 2, quantity: 3 }]);
+  for (const invalid of ['', '0', '1.5', '2147483648']) {
+    input.set('offalQuantity:2', invalid);
+    assert.throws(() => supplyPayload(input, items), /Укажите целое количество/);
+    assert.throws(() => supplyPayload(input, items, supplies[0]), /Укажите целое количество/);
+  }
+  assert.deepEqual(supplyPayload(input, [{ id: 2, name: 'Печень' }], supplies[0]).offals, [{ offal_id: 2, quantity: 3 }]);
 });
 
 test('Заказ содержит продажу по выбранной поставке и учитывает её остаток', () => {

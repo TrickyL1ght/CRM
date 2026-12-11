@@ -10,6 +10,8 @@ type LivestockTypeRepository interface {
 	GetLivestockTypeList() ([]model.LivestockType, error)
 	GetLivestockTypeById(id int) (model.LivestockType, error)
 	CreateLivestockType(livestockType model.LivestockType) error
+	UpdateLivestockType(livestockType model.LivestockType) error
+	DeleteLivestockType(id int) error
 }
 
 type LivestockTypeRepo struct {
@@ -38,5 +40,15 @@ func (r *LivestockTypeRepo) GetLivestockTypeById(id int) (model.LivestockType, e
 
 func (r *LivestockTypeRepo) CreateLivestockType(livestockType model.LivestockType) error {
 	err := r.db.Create(&livestockType).Error
+	return err
+}
+
+func (r *LivestockTypeRepo) UpdateLivestockType(livestockType model.LivestockType) error {
+	err := r.db.Save(&livestockType).Error
+	return err
+}
+
+func (r *LivestockTypeRepo) DeleteLivestockType(id int) error {
+	err := r.db.Where("id = ?", id).Delete(&model.LivestockType{}).Error
 	return err
 }

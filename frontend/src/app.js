@@ -15,11 +15,14 @@ const pages = {
 let toastTimer;
 const canViewDictionaries = () => users.error?.status !== 403
   && (adminRole === 'true' || (adminRole === null && users.loaded && !users.error));
-const dictionaryPages = new Set(['types', 'offals']);
+const dictionaries = {
+  types: { label: 'вид сырья', create: api.createLivestockType, update: api.updateLivestockType, remove: api.deleteLivestockType },
+  offals: { label: 'субпродукт', create: api.createOffal, update: api.updateOffal, remove: api.deleteOffal },
+};
 
 function page() {
   const requested = location.hash.slice(1);
-  if (dictionaryPages.has(requested) && !canViewDictionaries()) return 'supplies';
+  if (Object.hasOwn(dictionaries, requested) && !canViewDictionaries()) return 'supplies';
   return Object.hasOwn(pages, requested) ? requested : 'supplies';
 }
 
@@ -52,7 +55,7 @@ function renderMetrics() {
 function render() {
   const current = page();
   const isUsersPage = current === 'users';
-  const isDictionaryPage = dictionaryPages.has(current);
+  const dictionary = dictionaries[current];
   const loading = isUsersPage ? users.loading : state.loading;
   const accessDenied = adminRole === 'false' || users.error?.status === 403;
   const config = pages[current];
@@ -64,7 +67,7 @@ function render() {
   $('#table-description').textContent = config[3];
   $('#table-title').firstChild.textContent = `${config[2]} `;
   document.querySelectorAll('[data-page]').forEach((link) => {
-    if (dictionaryPages.has(link.dataset.page)) link.hidden = !canViewDictionaries();
+    if (Object.hasOwn(dictionaries, link.dataset.page)) link.hidden = !canViewDictionaries();
     link.classList.toggle('active', link.dataset.page === current);
     if (link.dataset.page === current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -78,6 +81,9 @@ function render() {
   $('#users-link').hidden = accessDenied || (adminRole !== 'true' && !users.loaded);
   $('#add-user').hidden = !isUsersPage || accessDenied;
   $('#add-user').disabled = !users.loaded || users.loading || Boolean(users.error);
+  $('#add-dictionary').hidden = !dictionary;
+  $('#add-dictionary').disabled = loading || Boolean(state.errors.dictionary);
+  if (dictionary) $('#add-dictionary').textContent = `Добавить ${dictionary.label}`;
   $('.metrics').hidden = isUsersPage;
   $('.footer-note').hidden = isUsersPage || current === 'types';
   $('#refresh').disabled = loading || (isUsersPage && adminRole === 'false');
@@ -93,7 +99,7 @@ function render() {
     $('#result-count').textContent = '—';
     return;
   }
-  if ((isUsersPage && (accessDenied || users.error)) || state.errors[current] || (isDictionaryPage && state.errors.dictionary)) {
+  if ((isUsersPage && (accessDenied || users.error)) || state.errors[current] || (dictionary && state.errors.dictionary)) {
     $('#table-container').innerHTML = isUsersPage && accessDenied
       ? empty('Доступ ограничен', 'Управление пользователями доступно администраторам.')
       : empty('Не удалось загрузить данные', 'Проверьте доступность API и повторите попытку.', true);
@@ -121,7 +127,7 @@ function renderSupplies() {
     <td><button class="record-link" data-action="view" data-id="${e(item.id)}" aria-label="Открыть поставку ${e(item.id)}">#${e(item.id)}</button></td><td class="supplier" title="${e(item.commingFrom)}">${e(item.commingFrom || 'Не указан')}</td>
     <td><span class="badge">${e(typeName(item.livestockType))}</span></td>
     <td>${e(date(item.dateOfReceipt))}</td><td class="numeric">${number(item.weight ?? 0)}</td><td class="numeric">${state.errors.sales ? '—' : number(remaining(item, state.sales))}</td>
-    <td title="${e((item.offals || []).map((offal) => offal.name).join(', '))}">${item.offals?.length ? `${item.offals.length} поз.` : '—'}</td>
+    <td title="${e((item.offals || []).map((offal) => offalName(offal.offal_id)).join(', '))}">${item.offals?.length ? `${item.offals.length} поз.` : '—'}</td>
     <td><div class="row-actions"><button class="icon-button" data-action="edit" data-id="${e(item.id)}" aria-label="Редактировать поставку ${e(item.id)}" title="Редактировать" ${state.errors.dictionary ? 'disabled' : ''}>✎</button><button class="icon-button" data-action="delete" data-id="${e(item.id)}" aria-label="Удалить поставку ${e(item.id)}" title="Удалить">×</button></div></td></tr>`).join('')}</tbody></table>`;
 }
 
@@ -166,7 +172,7 @@ function openRecord(id) {
       ['№ поставки', id], ['Поставщик', record.commingFrom || '—'], ['Вид сырья', type],
       ['Дата поступления', date(record.dateOfReceipt)], ['Вес партии', `${number(record.weight ?? 0)} кг`], ['Остаток', balance],
     ];
-    const offals = (record.offals ?? []).map((offal) => `<li>${e(offal.name)} (№ ${e(offal.id)})</li>`).join('');
+    const offals = (record.offals ?? []).map((offal) => `<li>${e(offalName(offal.offal_id))} · ${number(offal.quantity)} шт.</li>`).join('');
     const salesList = sales.map((sale) => `<li>№ ${e(sale.sales_id)} · ${e(date(sale.date))} · ${number(sale.weight)} кг · ${e(typeName(sale.livestockType))}${sale.offalId ? ` · ${e(offalName(sale.offalId))}` : ''}</li>`).join('');
     related = `<section class="record-section"><h3>Субпродукты</h3>${offals ? `<ul>${offals}</ul>` : '<p>Нет субпродуктов</p>'}</section>
       <section class="record-section"><h3>Продажи по поставке</h3>${salesList ? `<ul>${salesList}</ul>` : `<p>${balance === '—' ? 'Продажи недоступны' : 'Продаж пока нет'}</p>`}</section>`;
@@ -264,6 +270,11 @@ function localDate(timestamp = Date.now()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+function supplyOffalOptions(supply) {
+  const unlisted = (supply?.offals ?? []).filter(({ offal_id }) => !state.offals.some(({ id }) => id === offal_id));
+  return [...state.offals, ...unlisted.map(({ offal_id }) => ({ id: offal_id, name: offalName(offal_id) }))];
+}
+
 function openForm(id) {
   const existing = id === undefined ? null : state.supplies.find((item) => item.id === id);
   if (id !== undefined && !existing) return;
@@ -281,16 +292,19 @@ function openForm(id) {
   type.value = existing?.livestockType || '';
   form.elements.dateOfReceipt.value = localDate(existing?.dateOfReceipt ? existing.dateOfReceipt * 1000 : Date.now());
   form.elements.weight.value = existing?.weight ?? '';
-  // Keep selected legacy positions even if the current dictionary no longer lists them.
-  const options = [...state.offals, ...(existing?.offals || []).filter((offal) => !state.offals.some((o) => o.id === offal.id))];
-  $('#offal-options').innerHTML = options.map((offal) => `
+  const options = supplyOffalOptions(existing);
+  const assigned = new Map((existing?.offals ?? []).map(({ offal_id, quantity }) => [offal_id, quantity]));
+  $('#offal-options').innerHTML = options.map((offal) => {
+    const checked = assigned.has(offal.id);
+    return `
     <div class="offal-option">
-      <label><input type="checkbox" name="offals" value="${e(offal.id)}" ${existing?.offals?.some((o) => o.id === offal.id) ? 'checked' : ''}>${e(offal.name)}</label>
-      ${!existing && offal.multiple === true ? `<div class="offal-quantity" hidden>
-        <input type="number" name="offalQuantity:${e(offal.id)}" min="1" max="2147483647" step="1" value="1" required disabled
+      <label><input type="checkbox" name="offals" value="${e(offal.id)}" ${checked ? 'checked' : ''}>${e(offal.name)}</label>
+      ${offal.multiple ? `<div class="offal-quantity" ${checked ? '' : 'hidden'}>
+        <input type="number" name="offalQuantity:${e(offal.id)}" min="1" max="2147483647" step="1" value="${e(assigned.get(offal.id) ?? 1)}" required ${checked ? '' : 'disabled'}
           aria-label="Количество: ${e(offal.name)}"><span aria-hidden="true">шт.</span>
       </div>` : ''}
-    </div>`).join('');
+    </div>`;
+  }).join('');
   $('#offal-hint').textContent = options.length ? 'Отметьте субпродукты, входящие в партию.' : 'В справочнике пока нет субпродуктов.';
   $('#supply-dialog').showModal();
 }
@@ -317,7 +331,7 @@ $('#supply-form').addEventListener('submit', async (event) => {
   if (state.saving) return;
   $('#form-error').hidden = true;
   try {
-    const options = [...state.offals, ...(state.editing?.offals || []).filter((offal) => !state.offals.some((o) => o.id === offal.id))];
+    const options = supplyOffalOptions(state.editing);
     const payload = supplyPayload(new FormData(event.currentTarget), options, state.editing);
     lockForm(true);
     await (state.editing ? api.update(payload) : api.create(payload));
@@ -336,11 +350,11 @@ $('#confirm-delete').addEventListener('click', async () => {
   $('#delete-error').hidden = true;
   $('#delete-dialog').querySelectorAll('button').forEach((button) => { button.disabled = true; });
   try {
-    const { id, isUser } = state.deleting;
-    await (isUser ? api.deleteUser(id) : api.remove(id));
+    const { id, remove, refresh, message } = state.deleting;
+    await remove(id);
     $('#delete-dialog').close();
-    toast(isUser ? 'Пользователь удалён' : 'Поставка удалена');
-    await (isUser ? loadUsers() : load());
+    toast(message);
+    await refresh();
   } catch (error) {
     $('#delete-error').textContent = error.message;
     $('#delete-error').hidden = false;
@@ -350,13 +364,11 @@ $('#confirm-delete').addEventListener('click', async () => {
   }
 });
 
-function showDeleteDialog(title, description, unavailable = '') {
+function showDeleteDialog(title, description) {
   $('#delete-title').textContent = `${title}?`;
   $('#confirm-delete').textContent = title;
-  $('#confirm-delete').disabled = Boolean(unavailable);
   $('#delete-description').textContent = description;
-  $('#delete-error').textContent = unavailable;
-  $('#delete-error').hidden = !unavailable;
+  $('#delete-error').hidden = true;
   $('#delete-dialog').showModal();
   $('#cancel-delete').focus();
 }
@@ -364,24 +376,28 @@ function showDeleteDialog(title, description, unavailable = '') {
 const dictionaryForm = $('#dictionary-form');
 const dictionaryDialog = $('#dictionary-dialog');
 
-function openDictionaryForm(item, isOffal) {
-  dictionaryDialog.dataset.section = isOffal ? 'offals' : 'types';
-  $('#dictionary-title').textContent = isOffal ? 'Редактирование субпродукта' : 'Редактирование вида сырья';
-  dictionaryForm.elements.id.value = item.id;
-  dictionaryForm.elements.name.value = item.name ?? '';
-  dictionaryForm.elements.name.readOnly = !isOffal;
+function openDictionaryForm(section, item) {
+  const isOffal = section === 'offals';
+  dictionaryDialog.dataset.section = section;
+  const action = item ? 'Редактировать' : 'Добавить';
+  $('#dictionary-title').textContent = `${action} ${dictionaries[section].label}`;
+  $('#dictionary-id').hidden = !item;
+  dictionaryForm.elements.id.value = item?.id ?? '';
+  dictionaryForm.elements.name.value = item?.name ?? '';
   dictionaryForm.elements.name.maxLength = isOffal ? 55 : 50;
-  dictionaryForm.elements.multiple.checked = Boolean(item.multiple);
+  dictionaryForm.elements.multiple.checked = Boolean(item?.multiple);
   $('#dictionary-multiple').hidden = !isOffal;
-  $('#dictionary-warning').hidden = isOffal;
   $('#dictionary-form-error').hidden = true;
-  $('#save-dictionary').disabled = !isOffal;
   dictionaryDialog.showModal();
 }
 
+$('#add-dictionary').addEventListener('click', () => openDictionaryForm(page()));
+
 dictionaryForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (state.saving || dictionaryDialog.dataset.section !== 'offals' || !canViewDictionaries()) return;
+  if (state.saving || !canViewDictionaries()) return;
+  const section = dictionaryDialog.dataset.section;
+  const dictionary = dictionaries[section];
   const notice = $('#dictionary-form-error');
   notice.hidden = true;
   const { id, name, multiple } = dictionaryForm.elements;
@@ -395,9 +411,11 @@ dictionaryForm.addEventListener('submit', async (event) => {
   state.saving = true;
   controls.forEach((control) => { control.disabled = true; });
   try {
-    await api.updateOffal({ id: Number(id.value), name: trimmedName, multiple: multiple.checked });
+    const payload = { name: trimmedName, ...(section === 'offals' && { multiple: multiple.checked }) };
+    if (id.value) await dictionary.update({ ...payload, id: Number(id.value) });
+    else await dictionary.create(payload);
     dictionaryDialog.close();
-    toast('Субпродукт обновлён');
+    toast(id.value ? 'Изменения сохранены' : 'Запись добавлена');
     await load();
   } catch (error) {
     notice.textContent = error.message;
@@ -420,19 +438,21 @@ $('#table-container').addEventListener('click', (event) => {
   const id = Number(button.dataset.id);
   if (button.dataset.action === 'view') return openRecord(id);
   if (button.dataset.action === 'edit') return openForm(id);
-  if (dictionaryPages.has(page())) {
-    const isOffal = page() === 'offals';
-    const item = state[page()].find((record) => record.id === id);
+  const section = page();
+  const dictionary = dictionaries[section];
+  if (dictionary) {
+    const item = state[section].find((record) => record.id === id);
     if (!item) return;
-    if (button.dataset.action === 'edit-dictionary') return openDictionaryForm(item, isOffal);
-    state.deleting = null;
-    const title = isOffal ? 'Удалить субпродукт' : 'Удалить вид сырья';
-    return showDeleteDialog(title, `Вы уверены, что хотите удалить «${item.name}»?`, 'API пока не поддерживает удаление из этого справочника.');
+    if (button.dataset.action === 'edit-dictionary') return openDictionaryForm(section, item);
+    state.deleting = { id, remove: dictionary.remove, refresh: load, message: 'Запись удалена' };
+    return showDeleteDialog(`Удалить ${dictionary.label}`, `Вы уверены, что хотите удалить «${item.name}»?`);
   }
   const isUser = button.dataset.action === 'delete-user';
   const record = isUser ? users.items.find((user) => user.Id === id) : state.supplies.find((item) => item.id === id);
   if (!record) return;
-  state.deleting = { id, isUser };
+  state.deleting = isUser
+    ? { id, remove: api.deleteUser, refresh: loadUsers, message: 'Пользователь удалён' }
+    : { id, remove: api.remove, refresh: load, message: 'Поставка удалена' };
   const title = isUser ? 'Удалить пользователя' : 'Удалить поставку';
   const description = isUser
     ? `Учётная запись «${record.Login}» и её доступ к CRM будут удалены.`
@@ -471,7 +491,7 @@ function addSaleItem() {
     const supply = state.supplies.find((item) => item.id === Number(supplyField.value));
     const stock = supply ? remaining(supply, state.sales) : 0;
     row.querySelector('[name="offalId"]').innerHTML = option('', 'Без субпродукта')
-      + (supply?.offals ?? []).map((offal) => option(offal.id, offal.name)).join('');
+      + (supply?.offals ?? []).map(({ offal_id }) => option(offal_id, offalName(offal_id))).join('');
     row.querySelector('[name="weight"]').max = stock || '';
     row.querySelector('.sale-stock').textContent = supply ? `Остаток поставки — ${number(stock)} кг.` : '';
   });

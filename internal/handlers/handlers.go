@@ -30,11 +30,21 @@ func (h *Handlers) InitRoutes() *gin.Engine {
 
 	router.GET("/dictionary", h.GetDictionary)
 
-	userApi := router.Group("/user", h.UserIsAdmin)
+	adminApi := router.Group("/admin", h.UserIsAdmin)
 	{
-		userApi.POST("", h.CreateUser)
-		userApi.GET("", h.GetUserList)
-		userApi.DELETE("/:id", h.DeleteUser)
+		//Роуты работы с пользователями
+		adminApi.POST("user", h.CreateUser)
+		adminApi.GET("user", h.GetUserList)
+		adminApi.DELETE("/user/:id", h.DeleteUser)
+		//Роуты работы с субпродуктами
+		adminApi.GET("/offal", h.GetOffalList)
+		adminApi.PUT("/offal/:id", h.UpdateOffal)
+		adminApi.DELETE("/offal/:id", h.DeleteOffal)
+		adminApi.POST("/offal", h.CreateOffal)
+		//Роуты работы с видами сырья
+		adminApi.POST("/livestockType", h.CreateLivestockType)
+		adminApi.PUT("/livestockType/:id", h.UpdateLivestockType)
+		adminApi.DELETE("/livestockType/:id", h.DeleteLivestockType)
 	}
 
 	supplyApi := router.Group("/supply")
@@ -44,12 +54,6 @@ func (h *Handlers) InitRoutes() *gin.Engine {
 		supplyApi.GET("/:id", h.GetSupply)
 		supplyApi.PUT("/:id", h.UpdateSupply)
 		supplyApi.DELETE("/:id", h.DeleteSupply)
-	}
-
-	offalApi := router.Group("/offal")
-	{
-		offalApi.GET("", h.GetOffalList)
-		offalApi.PUT("/:id", h.UpdateOffal)
 	}
 
 	salesApi := router.Group("/sales")
