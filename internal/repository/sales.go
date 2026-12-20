@@ -12,6 +12,7 @@ type SalesRepository interface {
 	GetSalesList() ([]model.Sale, error)
 	GetSalesById(id int) ([]model.Sale, error)
 	CreateOrder(sales model.CreateOrderRequest) error
+	GetOrdersList() (map[int][]model.Sale, error)
 }
 
 type SalesRepo struct {
@@ -28,6 +29,23 @@ func (r *SalesRepo) GetSalesList() ([]model.Sale, error) {
 		return []model.Sale{}, err
 	}
 	return salesList, nil
+}
+
+func (r *SalesRepo) GetOrdersList() (map[int][]model.Sale, error) {
+	type orderSaleRow struct {
+		OrderId int
+		Sale    model.Sale `gorm:"embedded"`
+	}
+	var rows []orderSaleRow
+	if err := r.db.Table("orders AS o").Joins("JOIN sales AS s ON s.id = o.sale_id").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	ordersList := make(map[int][]model.Sale)
+	for _, row := range rows {
+		ordersList[row.OrderId] = append(ordersList[row.OrderId], row.Sale)
+	}
+	return ordersList, nil
 }
 
 func (r *SalesRepo) GetSalesById(id int) ([]model.Sale, error) {

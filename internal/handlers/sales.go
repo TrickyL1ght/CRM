@@ -31,3 +31,12 @@ func (h *Handlers) CreateOrder(c *gin.Context) {
 
 	c.JSON(200, gin.H{})
 }
+
+func (h *Handlers) GetOrdersList(c *gin.Context) {
+	ordersList, err := h.service.GetOrdersList()
+	if err != nil {
+		c.JSON(500, gin.H{"error": err.Error(), "message": "Произошла ошибка при получении списка заказов"})
+		return
+	}
+	c.JSON(200, ordersList)
+}

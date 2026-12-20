@@ -10,6 +10,7 @@ type SalesService interface {
 	GetSalesList() ([]model.Sale, error)
 	GetReminderById(id int) (int, error)
 	CreateOrder(sales model.CreateOrderRequest) error
+	GetOrdersList() ([]model.OrderListResponse, error)
 }
 
 type SalesServ struct {
@@ -22,10 +23,7 @@ func NewSalesServ(repository repository.Repository) *SalesServ {
 
 func (s *SalesServ) GetSalesList() ([]model.Sale, error) {
 	salesList, err := s.repository.GetSalesList()
-	if err != nil {
-		return []model.Sale{}, err
-	}
-	return salesList, nil
+	return salesList, err
 }
 
 func (s *SalesServ) GetReminderById(id int) (int, error) {
@@ -57,4 +55,23 @@ func (s *SalesServ) GetReminderById(id int) (int, error) {
 
 func (s *SalesServ) CreateOrder(sales model.CreateOrderRequest) error {
 	return s.repository.CreateOrder(sales)
+}
+
+func (s *SalesServ) GetOrdersList() ([]model.OrderListResponse, error) {
+
+	ordersList, err := s.repository.GetOrdersList()
+	if err != nil {
+		return nil, err
+	}
+
+	var response []model.OrderListResponse
+
+	for orderId, sales := range ordersList {
+		var order model.OrderListResponse
+		order.OrderId = orderId
+		order.SalesList = append(order.SalesList, sales...)
+		response = append(response, order)
+	}
+
+	return response, nil
 }

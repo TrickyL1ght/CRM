@@ -20,3 +20,8 @@ func (s Sale) TableName() string {
 type CreateOrderRequest struct {
 	Sales []Sale `json:"sales"`
 }
+
+type OrderListResponse struct {
+	OrderId   int    `json:"order_id"`
+	SalesList []Sale `json:"sales_list"`
+}

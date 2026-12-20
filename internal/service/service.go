@@ -1,6 +1,8 @@
 package service
 
-import "CRM/internal/repository"
+import (
+	"CRM/internal/repository"
+)
 
 type Service struct {
 	SupplyService
